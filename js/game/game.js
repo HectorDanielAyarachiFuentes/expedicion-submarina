@@ -679,6 +679,7 @@ function actualizarArmasYHabilidades(dt, vx, vy, len) {
     if (teclas['2']) { estadoJuego.armaActual = 'escopeta'; teclas['2'] = false; }
     if (teclas['3']) { estadoJuego.armaActual = 'gatling'; teclas['3'] = false; }
     if (teclas['4']) { estadoJuego.armaActual = 'laser'; teclas['4'] = false; }
+    if (teclas['5']) { estadoJuego.armaActual = 'mina'; teclas['5'] = false; }
     if ((teclas['c'] || teclas['C']) && estadoJuego.bloqueoEntrada === 0) {
         const nextIndex = (Weapons.WEAPON_ORDER.indexOf(estadoJuego.armaActual) + 1) % Weapons.WEAPON_ORDER.length;
         estadoJuego.armaActual = Weapons.WEAPON_ORDER[nextIndex];
@@ -1213,7 +1214,7 @@ export function gameLoop(t) {
         if (estadoJuego && estadoJuego.jefe) spatialGrid.insert(estadoJuego.jefe);
 
         Weapons.updateWeapons({
-            dtAjustado, estadoJuego, jugador, animales, W, H, S, Levels,
+            dtAjustado, estadoJuego, jugador, animales, escombros, W, H, S, Levels,
             generarExplosion, generarTrozoBallena, generarGotasSangre, generarParticula,
             particulasBurbujas, particulasExplosion, puntosPorRescate, teclas,
             generarCasquillo, triggerVibration: S.triggerVibration, spatialGrid

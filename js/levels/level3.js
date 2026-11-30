@@ -8,7 +8,7 @@ import {
     estadoJuego, jugador, W, H, carriles, ctx, generarAnimal, S, clamp, infligirDanoJugador,
     NUM_CARRILES, generarExplosion, generarNubeDeTinta
 } from '../game/game.js';
-import { proyectiles, torpedos } from '../game/armas/weapons.js';
+import { proyectiles, torpedos, segmentIntersectsAABB } from '../game/armas/weapons.js';
 import { dibujarKraken } from './bosses/krakenRenderer.js';
 
 export function init() {
@@ -288,17 +288,24 @@ function procesarAtaqueEspiral(jefe, dt) {
 }
 
 function chequearColisionesProyectiles(jefe) {
-    const hitbox = { x: jefe.x - jefe.w / 4, y: jefe.y - jefe.h / 2, w: jefe.w / 2, h: jefe.h };
+    const minX = jefe.x - jefe.w / 4;
+    const minY = jefe.y - jefe.h / 2;
+    const maxX = minX + jefe.w / 2;
+    const maxY = minY + jefe.h;
     for (let i = torpedos.length - 1; i >= 0; i--) {
         const t = torpedos[i];
-        if (t.x > hitbox.x && t.x < hitbox.x + hitbox.w && t.y > hitbox.y && t.y < hitbox.y + hitbox.h) {
+        const x1 = t.prevX !== undefined ? t.prevX : t.x;
+        const y1 = t.prevY !== undefined ? t.prevY : t.y;
+        if (segmentIntersectsAABB(x1, y1, t.x, t.y, minX, minY, maxX, maxY)) {
             recibirDano(jefe, t, 10);
             torpedos.splice(i, 1);
         }
     }
     for (let i = proyectiles.length - 1; i >= 0; i--) {
         const p = proyectiles[i];
-        if (p.x > hitbox.x && p.x < hitbox.x + hitbox.w && p.y > hitbox.y && p.y < hitbox.y + hitbox.h) {
+        const x1 = p.prevX !== undefined ? p.prevX : p.x;
+        const y1 = p.prevY !== undefined ? p.prevY : p.y;
+        if (segmentIntersectsAABB(x1, y1, p.x, p.y, minX, minY, maxX, maxY)) {
             recibirDano(jefe, p, 1);
             proyectiles.splice(i, 1);
         }

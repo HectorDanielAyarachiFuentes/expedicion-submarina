@@ -9,7 +9,7 @@ import {
     perderJuego, S, clamp, generarExplosion, MIERDEI_SPRITE_DATA, generarAnimal,
     mierdeiImg, mierdeiListo, generarTrozoBallena, cargarImagen, dificultadBase
 } from '../game/game.js';
-import { proyectiles, torpedos } from '../game/armas/weapons.js';
+import { proyectiles, torpedos, minas, segmentIntersectsCircle, WEAPON_CONFIG } from '../game/armas/weapons.js';
 import {
     cargarPatronLaserMierdei,
     distanciaPuntoARecta,
@@ -169,6 +169,50 @@ function actualizarBombasJefe(jefe, dt) {
             }
             continue;
         }
+
+        let bombaDestruida = false;
+        for (let pIdx = proyectiles.length - 1; pIdx >= 0; pIdx--) {
+            const p = proyectiles[pIdx];
+            const px1 = p.prevX !== undefined ? p.prevX : p.x;
+            const py1 = p.prevY !== undefined ? p.prevY : p.y;
+            if (segmentIntersectsCircle(px1, py1, p.x, p.y, bomba.x, bomba.y, bomba.r + 6)) {
+                generarExplosion(bomba.x, bomba.y, '#ffdd77', bomba.w);
+                S.reproducir('boss_hit');
+                proyectiles.splice(pIdx, 1);
+                jefe.bombas.splice(i, 1);
+                bombaDestruida = true;
+                break;
+            }
+        }
+        if (bombaDestruida) continue;
+
+        for (let tIdx = torpedos.length - 1; tIdx >= 0; tIdx--) {
+            const t = torpedos[tIdx];
+            const tx1 = t.prevX !== undefined ? t.prevX : t.x;
+            const ty1 = t.prevY !== undefined ? t.prevY : t.y;
+            if (segmentIntersectsCircle(tx1, ty1, t.x, t.y, bomba.x, bomba.y, bomba.r + 10)) {
+                generarExplosion(bomba.x, bomba.y, '#ff9933', bomba.w * 1.2);
+                S.reproducir('explosion_simple');
+                torpedos.splice(tIdx, 1);
+                jefe.bombas.splice(i, 1);
+                bombaDestruida = true;
+                break;
+            }
+        }
+        if (bombaDestruida) continue;
+
+        for (let mIdx = minas.length - 1; mIdx >= 0; mIdx--) {
+            const m = minas[mIdx];
+            if (Math.hypot(bomba.x - m.x, bomba.y - m.y) < WEAPON_CONFIG.mina.radioProximidad + bomba.r) {
+                generarExplosion(m.x, m.y, '#ff9933', WEAPON_CONFIG.mina.radioExplosion / 2);
+                S.reproducir('explosion_grande');
+                minas.splice(mIdx, 1);
+                jefe.bombas.splice(i, 1);
+                bombaDestruida = true;
+                break;
+            }
+        }
+        if (bombaDestruida) continue;
 
         if (bomba.y > H + bomba.h || bomba.x < -bomba.w || bomba.x > W + bomba.w) {
             jefe.bombas.splice(i, 1);

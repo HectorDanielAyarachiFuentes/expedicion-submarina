@@ -189,28 +189,12 @@ export function calcularFuerzaHuida(pez, jugador, animales, estadoJuego, spatial
 }
 
 /**
- * Calcula fuerzas reactivas del entorno: evasión de minas, esquive del arpón en vuelo y curiosidad abisal por el faro.
+ * Calcula fuerzas reactivas del entorno: esquive táctico del arpón en vuelo y curiosidad abisal por el faro.
  */
 export function calcularFuerzaEvasionEntorno(criatura, jugador, minas, estadoJuego, soloMinas = false) {
     _entornoOut.fx = 0;
     _entornoOut.fy = 0;
     if (!criatura) return _entornoOut;
-
-    if (Array.isArray(minas)) {
-        for (let i = 0; i < minas.length; i++) {
-            const m = minas[i];
-            if (!m) continue;
-            const dx = criatura.x - m.x;
-            const dy = criatura.y - m.y;
-            const distSq = dx * dx + dy * dy;
-            if (distSq < MINA_RADIO_EVASION_SQ && distSq > 1) {
-                const dist = Math.sqrt(distSq);
-                const fuerza = (MINA_RADIO_EVASION - dist) / MINA_RADIO_EVASION;
-                _entornoOut.fx += (dx / dist) * fuerza * MINA_FUERZA_EVASION;
-                _entornoOut.fy += (dy / dist) * fuerza * MINA_FUERZA_EVASION;
-            }
-        }
-    }
 
     if (soloMinas || !jugador || !estadoJuego || !estadoJuego.enEjecucion) {
         return _entornoOut;

@@ -3,7 +3,7 @@
 // Importamos lo que necesitamos de game.js
 import { estadoJuego, jugador, W, H, ctx, S, clamp, perderJuego, generarExplosion, generarParticula, particulasBurbujas, proyectilesEnemigos, escombros, setBgOffsetY, setFgOffsetY } from '../game/game.js';
 import { 
-    torpedos, proyectiles 
+    torpedos, proyectiles, segmentIntersectsCircle 
 } from '../game/armas/weapons.js';
 
 let corrientes = [];
@@ -303,7 +303,9 @@ export function update(dt) {
             if (escombroDestruido) return;
             for (let j = listaProyectiles.length - 1; j >= 0; j--) {
                 const p = listaProyectiles[j];
-                if (Math.hypot(p.x - escombro.x, p.y - escombro.y) < escombro.tamano / 2 + 10) {
+                const x1 = p.prevX !== undefined ? p.prevX : p.x;
+                const y1 = p.prevY !== undefined ? p.prevY : p.y;
+                if (segmentIntersectsCircle(x1, y1, p.x, p.y, escombro.x, escombro.y, escombro.tamano / 2 + 10)) {
                     escombro.hp -= (tipo === 0) ? 3 : 1; // tipo 0 = torpedos
                     listaProyectiles.splice(j, 1);
                     if (escombro.hp <= 0) {

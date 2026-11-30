@@ -20,7 +20,7 @@ export const WEAPON_CONFIG = {
         spinUpTime: 0.35,       // Tiempo en segundos para que el cañón empiece a girar
         fireDuration: 3.5,      // Cuánto tiempo dispara en una ráfaga
         bulletsPerSecond: 45,   // Balas por segundo
-        dispersion: 0.3,        // Dispersión de las balas
+        dispersion: 0.22,       // Dispersión enfocada para cubrir objetivos frente al casco
         velocidadProyectil: 1800,
         vidaProyectil: 0.9,
         deployTime: 0.4         // Tiempo para la animación de despliegue/repliegue
@@ -35,8 +35,8 @@ export const WEAPON_CONFIG = {
         enfriamiento: 2.0,
         velocidadCaida: 50,
         radioProximidad: 150,
-        radioExplosion: 200,
-        dano: 10
+        radioExplosion: 220,
+        dano: 25
     },
     torpedo: { enfriamiento: 1.5, velocidad: 1200, dano: 5 },
     boost: { fuerza: 400, consumo: 35, regeneracion: 15, enfriamiento: 2.0 },
@@ -77,7 +77,7 @@ export function getCannonTransform(baseX, baseY, jugador, estadoJuego) {
  * Calcula la posición y el ángulo del soporte ventral de la Gatling.
  */
 export function getGatlingMountTransform(baseX, baseY, jugador, estadoJuego) {
-    return getSubmarineMountTransform(baseX, baseY, jugador, estadoJuego, 20, 35);
+    return getSubmarineMountTransform(baseX, baseY, jugador, estadoJuego, 18, 22);
 }
 
 /**

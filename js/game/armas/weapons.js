@@ -43,6 +43,60 @@ export {
 
 const CAPTURABLE_TYPES = ['normal', 'rojo', 'dorado', 'mierdei'];
 const SPARK_COLORS = ['#ffffff', '#ffdd77', '#ffb733'];
+const _projectileQuery = { x: 0, y: 0, w: 0, h: 0 };
+
+/**
+ * Comprueba intersección entre segmento (x1,y1)->(x2,y2) y AABB [minX..maxX]x[minY..maxY] (evita tunneling).
+ */
+export function segmentIntersectsAABB(x1, y1, x2, y2, minX, minY, maxX, maxY) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    let tMin = 0;
+    let tMax = 1;
+
+    if (Math.abs(dx) < 1e-8) {
+        if (x1 < minX || x1 > maxX) return false;
+    } else {
+        let t1 = (minX - x1) / dx;
+        let t2 = (maxX - x1) / dx;
+        if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+        if (t1 > tMin) tMin = t1;
+        if (t2 < tMax) tMax = t2;
+        if (tMin > tMax) return false;
+    }
+
+    if (Math.abs(dy) < 1e-8) {
+        if (y1 < minY || y1 > maxY) return false;
+    } else {
+        let t1 = (minY - y1) / dy;
+        let t2 = (maxY - y1) / dy;
+        if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+        if (t1 > tMin) tMin = t1;
+        if (t2 < tMax) tMax = t2;
+        if (tMin > tMax) return false;
+    }
+    return true;
+}
+
+/**
+ * Comprueba intersección entre segmento (x1,y1)->(x2,y2) y círculo (cx,cy,r).
+ */
+export function segmentIntersectsCircle(x1, y1, x2, y2, cx, cy, r) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const lenSq = dx * dx + dy * dy;
+    if (lenSq < 1e-8) {
+        const ex = cx - x1;
+        const ey = cy - y1;
+        return ex * ex + ey * ey <= r * r;
+    }
+    const t = Math.max(0, Math.min(1, ((cx - x1) * dx + (cy - y1) * dy) / lenSq));
+    const nearX = x1 + t * dx;
+    const nearY = y1 + t * dy;
+    const ex = cx - nearX;
+    const ey = cy - nearY;
+    return ex * ex + ey * ey <= r * r;
+}
 
 function generarImpactoBala(x, y, impactAngle, ctx) {
     const { generarParticula, particulasExplosion } = ctx;
@@ -106,6 +160,8 @@ function dispararShotgun(ctx) {
         const vida = config.vidaProyectil.min + Math.random() * (config.vidaProyectil.max - config.vidaProyectil.min);
         proyectiles.push({
             x: cannon.x, y: cannon.y,
+            prevX: jugador.x, prevY: jugador.y,
+            _initialPrev: true,
             vx: Math.cos(angulo) * velocidad,
             vy: Math.sin(angulo) * velocidad,
             w: 8, h: 3, color: '#ffb733',
@@ -174,7 +230,11 @@ export function lanzarTorpedo(ctx) {
     }
 
     const bay = getSubmarineMountTransform(jugador.x, jugador.y, jugador, estadoJuego, 0, 30);
-    torpedos.push({ x: bay.x, y: bay.y, w: 20, h: 6, angle: bay.angle });
+    torpedos.push({
+        x: bay.x, y: bay.y,
+        prevX: bay.x, prevY: bay.y,
+        w: 20, h: 6, angle: bay.angle
+    });
     estadoJuego.enfriamientoTorpedo = WEAPON_CONFIG.torpedo.enfriamiento;
     S.reproducir('torpedo');
     triggerVibration(180, 0.3, 0.9);
@@ -380,7 +440,7 @@ function updateGatling(ctx) {
             if (gatlingState.bulletTimer <= 0) {
                 gatlingState.bulletTimer += 1 / gatlingConfig.bulletsPerSecond;
                 const mount = getGatlingMountTransform(jugador.x, jugador.y, jugador, estadoJuego);
-                const gunDeployOffset = 30;
+                const gunDeployOffset = 20;
                 const barrelLength = 35;
 
                 const assemblyCenterX = mount.x - gunDeployOffset * Math.sin(mount.angle);
@@ -405,6 +465,8 @@ function updateGatling(ctx) {
                 });
                 proyectiles.push({
                     x: muzzleX, y: muzzleY,
+                    prevX: mount.x, prevY: mount.y,
+                    _initialPrev: true,
                     vx: Math.cos(angulo) * velocidad,
                     vy: Math.sin(angulo) * velocidad,
                     w: 14, h: 4, color: '#ffdd77',
@@ -466,12 +528,21 @@ function procesarImpactoAnimal(a, proyectil, ctx) {
 function chequearColisionProyectil(proyectil, ctx) {
     const { estadoJuego, animales, S, generarExplosion, generarTrozoBallena, generarGotasSangre, spatialGrid } = ctx;
 
-    if (estadoJuego.jefe && estadoJuego.jefe.estado !== 'muriendo' && estadoJuego.jefe.hp > 0) {
+    const x1 = proyectil.prevX !== undefined ? proyectil.prevX : proyectil.x;
+    const y1 = proyectil.prevY !== undefined ? proyectil.prevY : proyectil.y;
+    const x2 = proyectil.x;
+    const y2 = proyectil.y;
+    const pad = Math.max(proyectil.w || 6, proyectil.h || 6) * 0.5;
+
+    if (estadoJuego.jefe && estadoJuego.jefe.estado !== 'muriendo' && !estadoJuego.jefe.muriendo && estadoJuego.jefe.hp > 0) {
         const jefe = estadoJuego.jefe;
-        const hitboxX = jefe.x - jefe.w / 2;
-        const hitboxY = jefe.y - jefe.h / 2;
-        if (proyectil.x > hitboxX && proyectil.x < hitboxX + jefe.w &&
-            proyectil.y > hitboxY && proyectil.y < hitboxY + jefe.h) {
+        if (segmentIntersectsAABB(
+            x1, y1, x2, y2,
+            jefe.x - jefe.w / 2 - pad,
+            jefe.y - jefe.h / 2 - pad,
+            jefe.x + jefe.w / 2 + pad,
+            jefe.y + jefe.h / 2 + pad
+        )) {
             const damage = proyectil.isVertical !== undefined ? WEAPON_CONFIG.torpedo.dano : 1;
             jefe.hp = Math.max(0, jefe.hp - damage);
             if (jefe.timerGolpe !== undefined) jefe.timerGolpe = 0.15;
@@ -480,8 +551,10 @@ function chequearColisionProyectil(proyectil, ctx) {
             generarGotasSangre(proyectil.x, proyectil.y);
             if (jefe.hp <= 0) {
                 jefe.hp = 0;
-                jefe.estado = 'muriendo';
-                jefe.timerMuerte = 5.0;
+                if (!jefe.tentaculos) {
+                    jefe.estado = 'muriendo';
+                    jefe.timerMuerte = 5.0;
+                }
                 generarExplosion(jefe.x, jefe.y, '#FFFFFF', 150);
                 S.reproducir('explosion_grande');
             }
@@ -489,20 +562,23 @@ function chequearColisionProyectil(proyectil, ctx) {
         }
     }
 
+    let lista = animales;
     if (spatialGrid) {
-        const candidatos = spatialGrid.retrieve(proyectil);
-        for (const a of candidatos) {
-            if (estadoJuego.jefe && a === estadoJuego.jefe) continue;
-            if (!a.capturado && proyectil.x < a.x + a.w / 2 && proyectil.x + (proyectil.w || 0) > a.x - a.w / 2 && proyectil.y < a.y + a.h / 2 && proyectil.y + (proyectil.h || 0) > a.y - a.h / 2) {
-                return procesarImpactoAnimal(a, proyectil, ctx);
-            }
-        }
-    } else {
-        for (let j = animales.length - 1; j >= 0; j--) {
-            const a = animales[j];
-            if (!a.capturado && proyectil.x < a.x + a.w / 2 && proyectil.x + (proyectil.w || 0) > a.x - a.w / 2 && proyectil.y < a.y + a.h / 2 && proyectil.y + (proyectil.h || 0) > a.y - a.h / 2) {
-                return procesarImpactoAnimal(a, proyectil, ctx);
-            }
+        _projectileQuery.x = (x1 + x2) * 0.5;
+        _projectileQuery.y = (y1 + y2) * 0.5;
+        _projectileQuery.w = Math.abs(x2 - x1) + 260;
+        _projectileQuery.h = Math.abs(y2 - y1) + 260;
+        lista = spatialGrid.retrieve(_projectileQuery);
+    }
+
+    for (let j = lista.length - 1; j >= 0; j--) {
+        const a = lista[j];
+        if (!a || a.capturado) continue;
+        if (estadoJuego.jefe && a === estadoJuego.jefe) continue;
+        const halfW = (a.w ? a.w / 2 : (a.r || 20)) + pad;
+        const halfH = (a.h ? a.h / 2 : (a.r || 20)) + pad;
+        if (segmentIntersectsAABB(x1, y1, x2, y2, a.x - halfW, a.y - halfH, a.x + halfW, a.y + halfH)) {
+            return procesarImpactoAnimal(a, proyectil, ctx);
         }
     }
     return false;
@@ -513,6 +589,8 @@ function updateProjectilesAndTorpedoes(ctx) {
 
     for (let i = torpedos.length - 1; i >= 0; i--) {
         const t = torpedos[i];
+        t.prevX = t.x;
+        t.prevY = t.y;
         t.x += Math.cos(t.angle) * WEAPON_CONFIG.torpedo.velocidad * dtAjustado;
         t.y += Math.sin(t.angle) * WEAPON_CONFIG.torpedo.velocidad * dtAjustado;
 
@@ -541,6 +619,12 @@ function updateProjectilesAndTorpedoes(ctx) {
 
     for (let i = proyectiles.length - 1; i >= 0; i--) {
         const p = proyectiles[i];
+        if (p._initialPrev) {
+            p._initialPrev = false;
+        } else {
+            p.prevX = p.x;
+            p.prevY = p.y;
+        }
         p.x += p.vx * dtAjustado;
         p.y += p.vy * dtAjustado;
         p.vida -= dtAjustado;
@@ -573,8 +657,107 @@ function updateProjectilesAndTorpedoes(ctx) {
     }
 }
 
+function detonarMinaEnObjetivo(m, ctx) {
+    const {
+        estadoJuego, jugador, animales, escombros, S, Levels,
+        generarExplosion, generarTrozoBallena, generarGotasSangre,
+        generarParticula, particulasBurbujas, triggerVibration
+    } = ctx;
+
+    generarExplosion(m.x, m.y, '#ff9933', WEAPON_CONFIG.mina.radioExplosion / 2);
+    S.reproducir('explosion_grande');
+
+    const distJugador = Math.hypot(m.x - jugador.x, m.y - jugador.y);
+    const vibrationRadius = WEAPON_CONFIG.mina.radioExplosion * 2.0;
+    if (distJugador < vibrationRadius && typeof triggerVibration === 'function') {
+        const intensity = 1.0 - (distJugador / vibrationRadius);
+        triggerVibration(500, intensity, intensity);
+    }
+
+    const numBurbujas = 35 + Math.floor(Math.random() * 15);
+    for (let k = 0; k < numBurbujas; k++) {
+        const angulo = Math.random() * Math.PI * 2;
+        const velocidad = 80 + Math.random() * 200;
+        generarParticula(particulasBurbujas, {
+            x: m.x, y: m.y,
+            vx: Math.cos(angulo) * velocidad,
+            vy: Math.sin(angulo) * velocidad - 60,
+            r: 3 + Math.random() * 6,
+            vida: 1.8 + Math.random() * 1.2,
+            color: ''
+        });
+    }
+
+    const radioExp = WEAPON_CONFIG.mina.radioExplosion;
+    const danoMina = WEAPON_CONFIG.mina.dano;
+
+    for (let j = animales.length - 1; j >= 0; j--) {
+        const a = animales[j];
+        if (!a || a.capturado) continue;
+        if (estadoJuego.jefe && a === estadoJuego.jefe) continue;
+        const radioAnimal = a.r || (a.w ? a.w / 2 : 0);
+        if (Math.hypot(a.x - m.x, a.y - m.y) < radioExp + radioAnimal) {
+            if (a.hp !== undefined) {
+                a.hp -= danoMina;
+                if (a.tipo === 'whale' || a.tipo === 'shark' || a.tipo === 'baby_whale' || a.tipo === 'orca') {
+                    if (generarTrozoBallena) generarTrozoBallena(a.x, a.y, 2, 120, a.w);
+                    if (generarGotasSangre) generarGotasSangre(a.x, a.y);
+                }
+                if (a.hp <= 0) {
+                    generarExplosion(a.x, a.y, '#aaffff', a.w);
+                    Levels.onKill(a.tipo);
+                    animales.splice(j, 1);
+                    estadoJuego.asesinatos++;
+                    estadoJuego.puntuacion += 500;
+                } else {
+                    generarExplosion(a.x, a.y, '#ff9933', a.w * 0.4);
+                }
+            } else {
+                generarExplosion(a.x, a.y, '#ff8833', a.w);
+                Levels.onKill(a.tipo);
+                animales.splice(j, 1);
+                estadoJuego.asesinatos++;
+            }
+        }
+    }
+
+    const jefe = estadoJuego.jefe;
+    if (jefe && jefe.estado !== 'muriendo' && !jefe.muriendo && jefe.hp > 0) {
+        const radioJefe = Math.max(jefe.w, jefe.h) / 2;
+        if (Math.hypot(jefe.x - m.x, jefe.y - m.y) < radioExp + radioJefe) {
+            jefe.hp = Math.max(0, jefe.hp - danoMina);
+            if (jefe.timerGolpe !== undefined) jefe.timerGolpe = 0.2;
+            S.reproducir('boss_hit');
+            if (generarTrozoBallena) generarTrozoBallena(jefe.x, jefe.y, 4, 140);
+            if (generarGotasSangre) generarGotasSangre(jefe.x, jefe.y);
+            if (jefe.hp <= 0) {
+                jefe.hp = 0;
+                if (!jefe.tentaculos) {
+                    jefe.estado = 'muriendo';
+                    jefe.timerMuerte = 5.0;
+                }
+                generarExplosion(jefe.x, jefe.y, '#FFFFFF', 150);
+            }
+        }
+    }
+
+    if (Array.isArray(escombros)) {
+        for (let k = escombros.length - 1; k >= 0; k--) {
+            const e = escombros[k];
+            if (!e) continue;
+            const radioEscombro = (e.tamano || e.size || 40) / 2;
+            if (Math.hypot(e.x - m.x, e.y - m.y) < radioExp + radioEscombro) {
+                generarExplosion(e.x, e.y, e.color || '#D3B89F', e.tamano || 60);
+                escombros.splice(k, 1);
+                estadoJuego.puntuacion += 25;
+            }
+        }
+    }
+}
+
 function updateMines(ctx) {
-    const { dtAjustado, estadoJuego, jugador, animales, H, S, Levels, generarExplosion, generarParticula, particulasBurbujas, triggerVibration, spatialGrid } = ctx;
+    const { dtAjustado, estadoJuego, animales, escombros, H, spatialGrid } = ctx;
+    const radioProx = WEAPON_CONFIG.mina.radioProximidad;
 
     for (let i = minas.length - 1; i >= 0; i--) {
         const m = minas[i];
@@ -586,56 +769,50 @@ function updateMines(ctx) {
             continue;
         }
 
-        const posiblesBlancos = spatialGrid
-            ? spatialGrid.retrieve({ x: m.x, y: m.y, w: WEAPON_CONFIG.mina.radioProximidad * 2, h: WEAPON_CONFIG.mina.radioProximidad * 2 })
-            : animales;
-
         let explotar = false;
-        for (const a of posiblesBlancos) {
-            if (Math.hypot(a.x - m.x, a.y - m.y) < WEAPON_CONFIG.mina.radioProximidad) {
+        let posiblesBlancos = animales;
+        if (spatialGrid) {
+            _projectileQuery.x = m.x;
+            _projectileQuery.y = m.y;
+            _projectileQuery.w = (radioProx + 160) * 2;
+            _projectileQuery.h = (radioProx + 160) * 2;
+            posiblesBlancos = spatialGrid.retrieve(_projectileQuery);
+        }
+
+        for (let j = 0; j < posiblesBlancos.length; j++) {
+            const a = posiblesBlancos[j];
+            if (!a || a.capturado) continue;
+            if (estadoJuego.jefe && a === estadoJuego.jefe) continue;
+            const radioAnimal = a.r || (a.w ? a.w / 2 : 0);
+            if (Math.hypot(a.x - m.x, a.y - m.y) < radioProx + radioAnimal) {
                 explotar = true;
                 break;
             }
         }
-        if (!explotar) continue;
 
-        generarExplosion(m.x, m.y, '#ff9933', WEAPON_CONFIG.mina.radioExplosion / 2);
-        S.reproducir('explosion_grande');
-
-        const dist = Math.hypot(m.x - jugador.x, m.y - jugador.y);
-        const vibrationRadius = WEAPON_CONFIG.mina.radioExplosion * 2.0;
-        if (dist < vibrationRadius) {
-            const intensity = 1.0 - (dist / vibrationRadius);
-            triggerVibration(500, intensity, intensity);
-        }
-
-        const numBurbujas = 35 + Math.floor(Math.random() * 15);
-        for (let k = 0; k < numBurbujas; k++) {
-            const angulo = Math.random() * Math.PI * 2;
-            const velocidad = 80 + Math.random() * 200;
-            generarParticula(particulasBurbujas, {
-                x: m.x, y: m.y,
-                vx: Math.cos(angulo) * velocidad,
-                vy: Math.sin(angulo) * velocidad - 60,
-                r: 3 + Math.random() * 6,
-                vida: 1.8 + Math.random() * 1.2,
-                color: ''
-            });
-        }
-
-        const victimas = spatialGrid
-            ? spatialGrid.retrieve({ x: m.x, y: m.y, w: WEAPON_CONFIG.mina.radioExplosion * 2, h: WEAPON_CONFIG.mina.radioExplosion * 2 })
-            : animales;
-
-        for (const a of victimas) {
-            if (Math.hypot(a.x - m.x, a.y - m.y) < WEAPON_CONFIG.mina.radioExplosion) {
-                generarExplosion(a.x, a.y, '#ff8833', a.w);
-                Levels.onKill(a.tipo);
-                const idx = animales.indexOf(a);
-                if (idx !== -1) animales.splice(idx, 1);
-                estadoJuego.asesinatos++;
+        const jefe = estadoJuego.jefe;
+        if (!explotar && jefe && jefe.estado !== 'muriendo' && !jefe.muriendo && jefe.hp > 0) {
+            const radioJefe = Math.max(jefe.w, jefe.h) / 2;
+            if (Math.hypot(jefe.x - m.x, jefe.y - m.y) < radioProx + radioJefe) {
+                explotar = true;
             }
         }
+
+        if (!explotar && Array.isArray(escombros)) {
+            for (let k = 0; k < escombros.length; k++) {
+                const e = escombros[k];
+                if (!e) continue;
+                const radioE = (e.tamano || e.size || 40) / 2;
+                if (Math.hypot(e.x - m.x, e.y - m.y) < radioProx + radioE) {
+                    explotar = true;
+                    break;
+                }
+            }
+        }
+
+        if (!explotar) continue;
+
+        detonarMinaEnObjetivo(m, ctx);
         minas.splice(i, 1);
     }
 }

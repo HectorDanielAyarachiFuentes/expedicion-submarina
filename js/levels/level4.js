@@ -4,7 +4,7 @@
 // Importamos todo lo que necesitamos, incluyendo proyectiles y torpedos
 import { estadoJuego, jugador, W, H, ctx, S, clamp, perderJuego, generarExplosion, escombros } from '../game/game.js';
 import {
-    torpedos, proyectiles
+    torpedos, proyectiles, segmentIntersectsCircle
 } from '../game/armas/weapons.js';
 
 let spawnTimer = 0;
@@ -86,10 +86,10 @@ function obtenerColorPorTipo(tipo) {
  * Comprueba si un proyectil (o torpedo) colisiona con un escombro.
  */
 function proyectilColisionaConEscombro(proyectil, escombro) {
-    // Aproximación circular es suficiente y más justa para formas irregulares
-    const dist = Math.hypot(proyectil.x - escombro.x, proyectil.y - escombro.y);
-    const radioProyectil = (proyectil.w + proyectil.h) / 4; // Promedio
-    return dist < (escombro.tamano / 2) + radioProyectil;
+    const x1 = proyectil.prevX !== undefined ? proyectil.prevX : proyectil.x;
+    const y1 = proyectil.prevY !== undefined ? proyectil.prevY : proyectil.y;
+    const radioProyectil = Math.max(proyectil.w || 4, proyectil.h || 4) * 0.5;
+    return segmentIntersectsCircle(x1, y1, proyectil.x, proyectil.y, escombro.x, escombro.y, (escombro.tamano / 2) + radioProyectil);
 }
 
 // --- INTERFAZ PÚBLICA DEL MÓDULO ---

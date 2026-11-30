@@ -44,7 +44,7 @@ function drawGatling(ctx, px, py, jugador, estadoJuego) {
     ctx.save(); ctx.rotate(openAngle * deployProgress); ctx.beginPath(); ctx.rect(-hatchWidth / 2, 0, hatchWidth, hatchHeight); ctx.fill(); ctx.stroke(); ctx.restore();
 
     if (deployProgress > 0) {
-        const gunDeployOffset = 30 * deployProgress;
+        const gunDeployOffset = 20 * deployProgress;
         ctx.translate(0, gunDeployOffset);
 
         let rotation = 0;

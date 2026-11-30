@@ -3,7 +3,7 @@
 
 import { estadoJuego, jugador, W, H, ctx, S, clamp, perderJuego, generarExplosion, generarNubeDeTinta, escombros } from '../game/game.js';
 import {
-    torpedos, proyectiles
+    torpedos, proyectiles, minas, segmentIntersectsCircle, WEAPON_CONFIG
 } from '../game/armas/weapons.js';
 
 // --- CONSTANTES ÉPICAS ---
@@ -248,7 +248,9 @@ export function update(dt) {
         // Colisión con torpedos
         for (let j = torpedos.length - 1; j >= 0; j--) {
             const t = torpedos[j];
-            if (Math.hypot(t.x - c.x, t.y - c.y) < c.size / 2) {
+            const tx1 = t.prevX !== undefined ? t.prevX : t.x;
+            const ty1 = t.prevY !== undefined ? t.prevY : t.y;
+            if (segmentIntersectsCircle(tx1, ty1, t.x, t.y, c.x, c.y, c.size / 2 + 8)) {
                 c.hp -= 3;
                 torpedos.splice(j, 1);
                 if (c.hp <= 0) { creatureDestroyed = true; break; }
@@ -262,13 +264,43 @@ export function update(dt) {
             continue;
         }
 
-        // Colisión con proyectiles
+        // Colisión con proyectiles (con detección continua para balas de Gatling)
         for (let k = proyectiles.length - 1; k >= 0; k--) {
             const p = proyectiles[k];
-            if (Math.hypot(p.x - c.x, p.y - c.y) < c.size / 2) {
+            const px1 = p.prevX !== undefined ? p.prevX : p.x;
+            const py1 = p.prevY !== undefined ? p.prevY : p.y;
+            if (segmentIntersectsCircle(px1, py1, p.x, p.y, c.x, c.y, c.size / 2 + 6)) {
                 c.hp -= 1;
                 proyectiles.splice(k, 1);
                 if (c.hp <= 0) { creatureDestroyed = true; break; }
+            }
+        }
+
+        // Detonación de minas de proximidad sobre criaturas del Vórtice
+        if (!creatureDestroyed && Array.isArray(minas)) {
+            const radioProx = WEAPON_CONFIG.mina.radioProximidad;
+            const radioExp = WEAPON_CONFIG.mina.radioExplosion;
+            for (let mIdx = minas.length - 1; mIdx >= 0; mIdx--) {
+                const m = minas[mIdx];
+                if (Math.hypot(c.x - m.x, c.y - m.y) < radioProx + c.size / 2) {
+                    generarExplosion(m.x, m.y, '#ff9933', radioExp / 2);
+                    S.reproducir('explosion_grande');
+                    for (let vIdx = creatures.length - 1; vIdx >= 0; vIdx--) {
+                        const vc = creatures[vIdx];
+                        if (Math.hypot(vc.x - m.x, vc.y - m.y) < radioExp + vc.size / 2) {
+                            vc.hp -= WEAPON_CONFIG.mina.dano;
+                            if (vc === c && vc.hp <= 0) creatureDestroyed = true;
+                            else if (vc.hp <= 0) {
+                                generarExplosion(vc.x, vc.y, vc.color, vc.size * 2);
+                                estadoJuego.puntuacion += vc.score;
+                                creatures.splice(vIdx, 1);
+                                if (vIdx < i) i--;
+                            }
+                        }
+                    }
+                    minas.splice(mIdx, 1);
+                    break;
+                }
             }
         }
 
