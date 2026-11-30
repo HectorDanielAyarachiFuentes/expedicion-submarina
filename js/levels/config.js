@@ -5,7 +5,7 @@
  * Archivo puramente declarativo sin dependencias externas para evitar ciclos de importación.
  */
 export const CONFIG_NIVELES = [
-  { nombre: 'NIVEL 1: CAÑÓN DE MAR DEL PLATA', objetivo: 'Captura 10 especímenes', meta: 25, tipo: 'capture', speedMultiplier: 1.0, theme: 'default' },
+  { nombre: 'NIVEL 1: CAÑÓN DE MAR DEL PLATA', objetivo: 'Captura 10 especímenes', meta: 10, tipo: 'capture', speedMultiplier: 1.0, theme: 'default' },
   { nombre: 'NIVEL 2: FOSA ABISAL', objetivo: 'Sobrevive 60 segundos', meta: 60, tipo: 'survive', speedMultiplier: 1.4, theme: 'abyssal' },
   { nombre: 'NIVEL 3: LA GUARIDA DEL KRAKEN', objetivo: 'Derrota al jefe', meta: 1, tipo: 'boss', speedMultiplier: 1.0, theme: 'volcanic' },
   { nombre: 'NIVEL 4: CAMPO DE ESCOMBROS', objetivo: 'Sobrevive 90 segundos', meta: 90, tipo: 'survive', speedMultiplier: 1.0, theme: 'default' },

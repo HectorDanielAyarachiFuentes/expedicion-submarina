@@ -8,6 +8,9 @@
     left: 0;
     width: 100%;
     height: 100%;
+    box-sizing: border-box;
+    padding: clamp(12px, 2.5vh, 28px) clamp(12px, 2.5vw, 28px);
+    overflow-y: auto;
     background: rgba(var(--bg-dark-rgb), .35);
     backdrop-filter: blur(6px) saturate(1.3);
     -webkit-backdrop-filter: blur(6px) saturate(1.3);
@@ -16,10 +19,14 @@
     place-items: center;
     color: var(--text-light);
     text-align: center;
-    font-size: clamp(.9rem, 2.5vw, 1.1rem);
-    line-height: 1.6;
+    font-size: clamp(.85rem, min(2vw, 2vh), 1.05rem);
+    line-height: 1.5;
     animation: fadeInHud .5s ease-out forwards;
     transition: background-color .5s ease, backdrop-filter .5s ease;
+}
+
+#infoOverlay {
+    padding-top: clamp(58px, 9vh, 88px);
 }
 
 @keyframes fadeInHud {
@@ -33,37 +40,40 @@
 }
 
 .menu-card {
+    box-sizing: border-box;
     background-color: var(--hud-bg-color);
     backdrop-filter: blur(var(--hud-blur));
     -webkit-backdrop-filter: blur(var(--hud-blur));
     border: 1px solid var(--hud-border-color);
     border-radius: 12px;
-    padding: clamp(1rem, 5vw, 2.5rem);
-    max-width: 750px;
-    width: 90%;
+    padding: clamp(.9rem, 2.4vh, 2rem) clamp(1.1rem, 3vw, 2.4rem);
+    max-width: min(760px, 92vw);
+    width: 100%;
+    margin: auto;
     box-shadow: 0 5px 25px rgba(0, 0, 0, .5);
 }
 
 /* Estilos para el mensaje de bienvenida */
 #welcomeMessage {
-    margin: 2rem 0;
-    padding: 1.5rem;
+    margin: clamp(.6rem, 1.8vh, 1.4rem) 0;
+    padding: clamp(.7rem, 1.8vh, 1.25rem) clamp(.9rem, 2.5vw, 1.5rem);
     background-color: rgba(0, 10, 20, .3);
     border: 1px solid rgba(var(--accent-blue-rgb), .25);
     border-radius: 8px;
-    line-height: 1.6;
+    line-height: 1.5;
     box-shadow: 0 4px 15px rgba(0, 0, 0, .2);
 }
 
 #welcomeTitle {
     color: var(--accent-yellow);
-    font-size: clamp(1.5rem, 4vw, 2rem);
-    margin: 0 0 .75rem;
+    font-size: clamp(.95rem, min(2.6vw, 3vh), 1.65rem);
+    line-height: 1.35;
+    margin: 0 0 clamp(.35rem, .9vh, .7rem);
     text-shadow: 2px 2px 8px rgba(0, 0, 0, .6);
 }
 
 #welcomeSubtitle {
-    font-size: clamp(.9rem, 2.5vw, 1.1rem);
+    font-size: clamp(.8rem, min(2vw, 2.1vh), 1.05rem);
     opacity: .9;
     margin: 0;
     font-family: var(--font-mono);
@@ -76,23 +86,28 @@
 
 #brandLogo {
     display: block;
-    margin: 0 auto 12px;
-    width: min(350px, 80vw);
+    margin: 0 auto clamp(6px, 1.2vh, 12px);
+    width: auto;
+    max-width: min(300px, 72vw);
+    max-height: clamp(85px, 19vh, 190px);
+    height: auto;
+    object-fit: contain;
     image-rendering: pixelated;
 }
 
 .menu-card h2 {
     color: var(--accent-yellow);
-    font-size: clamp(1.5rem, 6vw, 2.2rem);
-    margin-bottom: 1rem;
+    font-size: clamp(1.1rem, min(4vw, 3.4vh), 1.9rem);
+    line-height: 1.3;
+    margin: 0 0 clamp(.5rem, 1.5vh, 1rem);
     text-transform: uppercase;
 }
 
 #captainImage {
     display: block;
-    margin: 1.5rem auto;
-    width: 180px;
-    height: 180px;
+    margin: clamp(.5rem, 1.6vh, 1.25rem) auto;
+    width: clamp(92px, 17vh, 165px);
+    height: clamp(92px, 17vh, 165px);
     border-radius: 50%;
     border: 4px solid var(--accent-blue);
     box-shadow: 0 0 20px rgba(var(--accent-blue-rgb), .6);
@@ -102,7 +117,7 @@
 }
 
 .menu-card p {
-    margin: .8rem 0;
+    margin: clamp(.4rem, 1vh, .75rem) 0;
 }
 
 .menu-card ul {
@@ -117,16 +132,17 @@
 }
 
 #finalStats {
-    margin: 1.5rem 0;
+    margin: clamp(.6rem, 1.8vh, 1.25rem) 0;
     border-top: 1px solid var(--hud-border-color);
     border-bottom: 1px solid var(--hud-border-color);
-    padding: 1rem 0;
+    padding: clamp(.5rem, 1.4vh, 1rem) 0;
+    font-size: clamp(.72rem, min(2vw, 2vh), .95rem);
 }
 
 .blinking-text {
     color: var(--accent-yellow);
-    font-size: clamp(1rem, 3vw, 1.2rem);
-    margin-top: 2rem;
+    font-size: clamp(.75rem, min(2.2vw, 2.1vh), 1.05rem);
+    margin-top: clamp(.6rem, 1.6vh, 1.35rem);
     animation: blink-animation 1.5s steps(2, start) infinite;
 }
 
@@ -134,18 +150,27 @@
     to { visibility: hidden; }
 }
 
+.menu-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: clamp(.5rem, 1.2vh, .9rem);
+    margin-top: clamp(.5rem, 1.4vh, 1rem);
+}
+
 .menubtn {
     font-family: var(--font-pixel);
     background-color: var(--accent-blue-dark);
     color: var(--text-light);
     border: 2px solid var(--accent-blue);
-    padding: 12px 24px;
-    font-size: 1rem;
+    padding: clamp(9px, 1.4vh, 12px) clamp(16px, 2.2vw, 24px);
+    font-size: clamp(.75rem, min(2vw, 2vh), .95rem);
     text-transform: uppercase;
     cursor: pointer;
     transition: all .2s ease;
     border-radius: 8px;
-    margin: .5rem;
+    margin: .25rem;
 }
 
 .menubtn:hover {

@@ -9,31 +9,31 @@
  */
 
 /* 1. Variables globales, reset y base (debe ir primero) */
-@import url('css/variables.css');
+@import url('css/variables.css?v=3');
 
 /* 2. Capas de canvas y contenedor principal */
-@import url('css/canvas.css');
+@import url('css/canvas.css?v=3');
 
 /* 3. HUD superior: pods, barra de estado, botones, teclas */
-@import url('css/hud.css');
+@import url('css/hud.css?v=3');
 
 /* 4. Panel flotante de controles (teclado y gamepad) */
-@import url('css/controls-panel.css');
+@import url('css/controls-panel.css?v=3');
 
 /* 5. Overlay de estadísticas del juego y barras de progreso */
-@import url('css/stats.css');
+@import url('css/stats.css?v=3');
 
 /* 6. Overlays, menús, tarjetas, botones y barra del boss */
-@import url('css/overlays.css');
+@import url('css/overlays.css?v=3');
 
 /* 7. Selector de niveles */
-@import url('css/level-selector.css');
+@import url('css/level-selector.css?v=3');
 
 /* 8. Panel de información, créditos, galería y tecnologías */
-@import url('css/info-panel.css');
+@import url('css/info-panel.css?v=3');
 
 /* 9. Pantalla de carga inicial (loader) */
-@import url('css/loader.css');
+@import url('css/loader.css?v=3');
 
 /* 10. Media queries de responsividad (debe ir al final) */
-@import url('css/responsive.css');
+@import url('css/responsive.css?v=3');

@@ -19,15 +19,10 @@ export const RANGOS_ASESINO = [
 
 export function actualizarIconos(muteBtn, S) {
     if (!muteBtn || !S) return;
-    const icono = muteBtn.querySelector('.icon-sonido');
-    if (!icono) return;
-    if (S.silenciado) {
-        icono.classList.remove('fa-volume-high');
-        icono.classList.add('fa-volume-xmark');
-    } else {
-        icono.classList.remove('fa-volume-xmark');
-        icono.classList.add('fa-volume-high');
-    }
+    const slash = typeof document !== 'undefined' ? document.getElementById('muteSlash') : null;
+    const muted = typeof S.estaSilenciado === 'function' ? S.estaSilenciado() : !!S.silenciado;
+    muteBtn.classList.toggle('muted', muted);
+    if (slash) slash.style.display = muted ? 'block' : 'none';
 }
 
 export function triggerHudShake(intensity, estadoJuego, liveHudContainer) {

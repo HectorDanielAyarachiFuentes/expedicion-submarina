@@ -12,7 +12,8 @@
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
-    padding: 3vh 5vw;
+    gap: 12px;
+    padding: clamp(8px, 2vh, 22px) clamp(10px, 2.5vw, 40px);
     box-sizing: border-box;
 }
 
@@ -73,7 +74,7 @@
     padding: 10px 15px 10px 20px;
     clip-path: polygon(5% 0, 100% 0, 100% 100%, 0 100%);
     box-shadow: var(--glow-inset), 5px 0 15px -5px var(--accent-yellow);
-    gap: 16px;
+    gap: clamp(6px, 1vw, 14px);
 }
 
 #status-text {

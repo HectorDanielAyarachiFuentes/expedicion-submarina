@@ -1,7 +1,7 @@
 'use strict';
 
 // Importaciones del motor del juego
-import { estadoJuego, jugador, S, W, H, ctx, generarAnimal } from '../game/game.js';
+import { estadoJuego, jugador, S, W, H, ctx, generarAnimal, perderJuego } from '../game/game.js';
 
 // --- ESTADO DEL NIVEL 10 ---
 let levelState = {};
@@ -141,7 +141,7 @@ export function update(dt, vx = 0, vy = 0) {
             console.log("NIVEL 10 FALLADO!");
             estadoJuego.unlimitedBoost = false;
             S.detener('boost');
-            // Aquí se podría llamar a perderJuego()
+            perderJuego();
         }
     }
 }

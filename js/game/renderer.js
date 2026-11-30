@@ -1,10 +1,10 @@
 'use strict';
 
-// =================================================================================
-//  SISTEMA DE RENDERIZADO Y MOTOR GRÁFICO (MÓDULO DESACOPLADO)
-// =================================================================================
+/**
+ * Renderizado de entidades: submarino del jugador, criaturas, pilotos, casquillos y escombros.
+ */
 
-import { clamp, lerp } from './utils.js';
+import { clamp } from './utils.js';
 import * as Weapons from './armas/weapons.js';
 import {
     whaleListo,
@@ -29,6 +29,21 @@ import {
     WHALE_SPRITE_DATA,
     MIERDEI_SPRITE_DATA
 } from './assets.js';
+import {
+    iniciarPolvoMarino,
+    actualizarPolvoMarino,
+    dibujarPolvoMarino,
+    dibujarFondoParallax,
+    dibujarMascaraLuz
+} from './worldRenderer.js';
+
+export {
+    iniciarPolvoMarino,
+    actualizarPolvoMarino,
+    dibujarPolvoMarino,
+    dibujarFondoParallax,
+    dibujarMascaraLuz
+};
 
 let offscreenCanvas = null;
 let offscreenCtx = null;
@@ -101,38 +116,6 @@ export function dibujarPiloto(ctx, p) {
     ctx.restore();
 }
 
-export function iniciarPolvoMarino(particulasPolvoMarino, W, H) {
-    if (!Array.isArray(particulasPolvoMarino)) return;
-    particulasPolvoMarino.length = 0;
-    for (let i = 0; i < 150; i++) {
-        particulasPolvoMarino.push({
-            x: Math.random() * W,
-            y: Math.random() * H,
-            vx: (Math.random() - 0.5) * 10,
-            vy: (Math.random() * 20) + 5,
-            r: Math.random() * 2 + 1,
-            alpha: Math.random() * 0.4 + 0.1
-        });
-    }
-}
-
-export function actualizarPolvoMarino(particulasPolvoMarino, W, H, dt, velocidadActual = 120) {
-    if (!Array.isArray(particulasPolvoMarino)) return;
-    for (const p of particulasPolvoMarino) {
-        p.x += (p.vx - velocidadActual * 0.5) * dt;
-        p.y += p.vy * dt;
-
-        if (p.x < 0) p.x = W;
-        if (p.x > W) p.x = 0;
-        if (p.y < 0) p.y = H;
-        if (p.y > H) p.y = 0;
-    }
-}
-
-export function dibujarPolvoMarino() {
-    // La lógica de renderizado está integrada en dibujarMascaraLuz para efecto volumétrico
-}
-
 export function dibujarCasquillos(ctx, particulasCasquillos) {
     if (!ctx || !Array.isArray(particulasCasquillos)) return;
     ctx.save();
@@ -159,257 +142,34 @@ export function dibujarCasquillos(ctx, particulasCasquillos) {
     ctx.restore();
 }
 
-export function dibujarFondoParallax(ctxData) {
-    const {
-        estadoJuego,
-        bgCtx,
-        W,
-        H,
-        bgImg,
-        bgListo,
-        bgAncho,
-        bgAlto,
-        fgImg,
-        fgListo,
-        fgAncho,
-        fgAlto,
-        bgOffset,
-        fgOffset,
-        bgOffsetY,
-        fgOffsetY
-    } = ctxData;
-
-    if (!estadoJuego || !bgCtx) return;
-
-    const factor = estadoJuego.dayNightFactor || 0;
-    const r = Math.round(26 + (6 - 26) * factor);
-    const g = Math.round(75 + (19 - 75) * factor);
-    const b = Math.round(110 + (31 - 110) * factor);
-
-    bgCtx.fillStyle = `rgb(${r}, ${g}, ${b})`;
-    bgCtx.fillRect(0, 0, W, H);
-
-    const isLevel5 = estadoJuego.nivel === 5;
-
-    if (bgListo && bgAncho > 0) {
-        bgCtx.imageSmoothingEnabled = false;
-        const bgZoomFactor = 1.0;
-        const ratio = bgAncho / bgAlto;
-        const alturaDibujoBg = Math.ceil(H * bgZoomFactor);
-        const anchoDibujoBg = Math.ceil(alturaDibujoBg * ratio);
-
-        let subBgOffset = bgOffset % anchoDibujoBg;
-        if (subBgOffset < 0) subBgOffset += anchoDibujoBg;
-        const startX = -Math.floor(subBgOffset);
-
-        if (isLevel5) {
-            const tileH = alturaDibujoBg;
-            const baseWorldIndex = Math.floor(bgOffsetY / tileH);
-            const subY = bgOffsetY % tileH;
-
-            for (let x = startX; x < W; x += anchoDibujoBg) {
-                for (let i = -1; i <= 2; i++) {
-                    const tileWorldIndex = baseWorldIndex - i;
-                    const isNormal = Math.abs(tileWorldIndex % 2) === 0;
-                    const tileY = Math.floor(H - tileH) + subY - (i * tileH);
-
-                    bgCtx.save();
-                    if (!isNormal) {
-                        bgCtx.translate(0, tileY + tileH);
-                        bgCtx.scale(1, -1);
-                        bgCtx.drawImage(bgImg, x, 0, anchoDibujoBg, tileH);
-                    } else {
-                        bgCtx.drawImage(bgImg, x, tileY, anchoDibujoBg, tileH);
-                    }
-                    bgCtx.restore();
-                }
-            }
-        } else {
-            for (let x = startX; x < W; x += anchoDibujoBg) {
-                bgCtx.drawImage(bgImg, x, Math.floor(H - alturaDibujoBg), anchoDibujoBg, alturaDibujoBg);
-            }
-        }
-    }
-
-    if (fgListo && fgAncho > 0) {
-        bgCtx.imageSmoothingEnabled = false;
-        const fgZoomFactor = 1.0;
-        const ratioFg = fgAncho / fgAlto;
-        const alturaDibujoFg = Math.ceil(H * fgZoomFactor);
-        const anchoDibujoFg = Math.ceil(alturaDibujoFg * ratioFg);
-
-        let subFgOffset = fgOffset % anchoDibujoFg;
-        if (subFgOffset < 0) subFgOffset += anchoDibujoFg;
-        const startXFg = -Math.floor(subFgOffset);
-
-        if (isLevel5) {
-            const tileH = alturaDibujoFg;
-            const baseWorldIndex = Math.floor(fgOffsetY / tileH);
-            const subY = fgOffsetY % tileH;
-
-            for (let x = startXFg; x < W; x += anchoDibujoFg) {
-                for (let i = -1; i <= 2; i++) {
-                    const tileWorldIndex = baseWorldIndex - i;
-                    const isNormal = Math.abs(tileWorldIndex % 2) === 0;
-                    const tileY = Math.floor(H - tileH) + subY - (i * tileH);
-
-                    bgCtx.save();
-                    if (!isNormal) {
-                        bgCtx.translate(0, tileY + tileH);
-                        bgCtx.scale(1, -1);
-                        bgCtx.drawImage(fgImg, x, 0, anchoDibujoFg, tileH);
-                    } else {
-                        bgCtx.drawImage(fgImg, x, tileY, anchoDibujoFg, tileH);
-                    }
-                    bgCtx.restore();
-                }
-            }
-        } else {
-            for (let x = startXFg; x < W; x += anchoDibujoFg) {
-                bgCtx.drawImage(fgImg, x, Math.floor(H - alturaDibujoFg), anchoDibujoFg, alturaDibujoFg);
-            }
-        }
-    }
+function dibujarBarraSalud(ctx, x, y, width, height, ratio, fillColor) {
+    ctx.fillStyle = '#555';
+    ctx.fillRect(x, y, width, height);
+    ctx.fillStyle = fillColor;
+    ctx.fillRect(x, y, width * ratio, height);
 }
 
-export function dibujarMascaraLuz(ctxData) {
-    const {
-        estadoJuego,
-        fx,
-        jugador,
-        W,
-        H,
-        spriteAlto,
-        robotEscala,
-        particulasPolvoMarino
-    } = ctxData;
-
-    if (!estadoJuego || !fx) return;
-    fx.clearRect(0, 0, W, H);
-    const isLevel5 = estadoJuego.nivel === 5;
-
-    const CYCLE_DURATION = 180;
-    const cyclePhase = (estadoJuego.tiempoTranscurrido % CYCLE_DURATION) / CYCLE_DURATION * Math.PI * 2;
-    const cycleFactor = (Math.sin(cyclePhase - Math.PI / 2) + 1) / 2;
-
-    const MAX_DARKNESS = 0.65;
-    const oscuridadObjetivo = estadoJuego.darknessOverride !== undefined
-        ? estadoJuego.darknessOverride
-        : cycleFactor;
-
-    const alpha = lerp(0, MAX_DARKNESS, clamp(oscuridadObjetivo, 0, 1));
-    estadoJuego.dayNightFactor = cycleFactor;
-
-    if (alpha <= 0.001) return;
-
-    fx.globalCompositeOperation = 'source-over';
-    fx.fillStyle = 'rgba(0,0,0,' + alpha.toFixed(3) + ')';
-    fx.fillRect(0, 0, W, H);
-
-    if (estadoJuego.luzVisible && jugador && estadoJuego.enEjecucion) {
-        const screenPx = jugador.x - Math.round(estadoJuego.cameraX);
-        const screenPy = jugador.y - Math.round(estadoJuego.cameraY);
-
-        const px = screenPx;
-        const py = screenPy;
-
-        const anguloBase = isLevel5 ? -Math.PI / 2 : (jugador.direccion === -1 ? Math.PI : 0);
-        const ang = anguloBase + (isLevel5 ? jugador.inclinacion : jugador.inclinacion * jugador.direccion);
-
-        const ux = Math.cos(ang), uy = Math.sin(ang);
-        const vx = -Math.sin(ang), vy = Math.cos(ang);
-        const ax = Math.round(px + ux * (spriteAlto * robotEscala * 0.5 - 11));
-        const ay = Math.round(py + uy * (spriteAlto * robotEscala * 0.5 - 11));
-
-        const time = estadoJuego.tiempoTranscurrido;
-        const flicker = 1.0 + Math.sin(time * 20) * 0.02;
-
-        let powerDrawAlpha = 1.0;
-        if (estadoJuego.laserActivo || estadoJuego.shieldActivo) {
-            powerDrawAlpha = 0.75 + Math.sin(time * 70) * 0.25;
-        }
-
-        const L = (isLevel5 ? Math.min(H * 0.65, 560) : Math.min(W * 0.65, 560)) * flicker;
-        const theta = (Math.PI / 9) * (1.0 + Math.sin(time * 2) * 0.05);
-        const endx = ax + ux * L, endy = ay + uy * L;
-        const half = Math.tan(theta) * L;
-        const pTopX = endx + vx * half, pTopY = endy + vy * half;
-        const pBotX = endx - vx * half, pBotY = endy - vy * half;
-
-        const conePath = new Path2D();
-        conePath.moveTo(ax, ay);
-        conePath.lineTo(pTopX, pTopY);
-        conePath.lineTo(pBotX, pBotY);
-        conePath.closePath();
-
-        fx.globalCompositeOperation = 'destination-out';
-        const g = fx.createLinearGradient(ax, ay, endx, endy);
-        g.addColorStop(0.00, `rgba(255,255,255,${1.0 * powerDrawAlpha})`);
-        g.addColorStop(0.45, `rgba(255,255,255,${0.5 * powerDrawAlpha})`);
-        g.addColorStop(1.00, 'rgba(255,255,255,0.0)');
-        fx.fillStyle = g;
-        fx.fill(conePath);
-
-        const rg = fx.createRadialGradient(ax, ay, 0, ax, ay, 54 * flicker);
-        rg.addColorStop(0, `rgba(255,255,255,${1.0 * powerDrawAlpha})`);
-        rg.addColorStop(1, 'rgba(255,255,255,0.0)');
-        fx.fillStyle = rg;
-        fx.beginPath();
-        fx.arc(ax, ay, 54 * flicker, 0, Math.PI * 2);
-        fx.fill();
-
-        fx.globalCompositeOperation = 'lighter';
-
-        const gGlow = fx.createLinearGradient(ax, ay, endx, endy);
-        gGlow.addColorStop(0.00, `rgba(200,220,255,${0.15 * powerDrawAlpha})`);
-        gGlow.addColorStop(0.60, `rgba(200,220,255,${0.06 * powerDrawAlpha})`);
-        gGlow.addColorStop(1.00, 'rgba(200,220,255,0.00)');
-        fx.fillStyle = gGlow;
-        fx.fill(conePath);
-
-        const flareRadius = 25 * flicker;
-        const flareGradient = fx.createRadialGradient(ax, ay, 0, ax, ay, flareRadius);
-        flareGradient.addColorStop(0, `rgba(255, 255, 230, ${0.4 * powerDrawAlpha})`);
-        flareGradient.addColorStop(0.3, `rgba(255, 255, 230, ${0.1 * powerDrawAlpha})`);
-        flareGradient.addColorStop(1, 'rgba(255, 255, 230, 0)');
-        fx.fillStyle = flareGradient;
-        fx.beginPath();
-        fx.arc(ax, ay, flareRadius, 0, Math.PI * 2);
-        fx.fill();
-
-        const numRays = 5;
-        for (let i = 0; i < numRays; i++) {
-            const rayAngleOffset = (Math.sin(time * 0.5 + i * 2) * 0.5 + 0.5) * (theta * 2) - theta;
-            const rayAngle = ang + rayAngleOffset;
-            const rayL = L * (1.0 + Math.random() * 0.2);
-            const rayW = 1 + Math.random() * 2;
-            const rayEndX = ax + Math.cos(rayAngle) * rayL;
-            const rayEndY = ay + Math.sin(rayAngle) * rayL;
-            const rayGrad = fx.createLinearGradient(ax, ay, rayEndX, rayEndY);
-            rayGrad.addColorStop(0, `rgba(200, 220, 255, ${(0.05 + Math.random() * 0.05) * powerDrawAlpha})`);
-            rayGrad.addColorStop(1, 'rgba(200, 220, 255, 0)');
-            fx.strokeStyle = rayGrad;
-            fx.lineWidth = rayW;
-            fx.beginPath();
-            fx.moveTo(ax, ay);
-            fx.lineTo(rayEndX, rayEndY);
-            fx.stroke();
-        }
-
-        if (Array.isArray(particulasPolvoMarino)) {
-            fx.save();
-            fx.clip(conePath);
-            for (const p of particulasPolvoMarino) {
-                const particleAlpha = (p.opacidad || p.alpha || 0.3) * (0.5 + (p.profundidad || 0.5) * 0.5);
-                fx.fillStyle = `rgba(207, 233, 255, ${particleAlpha})`;
-                fx.fillRect(p.x - p.r, p.y - p.r, p.r * 2, p.r * 2);
-            }
-            fx.restore();
-        }
-
-        fx.globalCompositeOperation = 'source-over';
+function dibujarSpriteAnimado(ctx, img, spriteData, a, barW, barH, barY, barColor, filterStr) {
+    if (filterStr) ctx.filter = filterStr;
+    if (barW > 0 && a.hp < a.maxHp) {
+        dibujarBarraSalud(ctx, -barW / 2, barY, barW, barH, a.hp / a.maxHp, barColor);
     }
+    const frameData = spriteData.frames[a.frame];
+    if (!frameData) return;
+
+    const { x: sx, y: sy, w: sWidth, h: sHeight } = frameData.rect;
+    const dHeight = a.w / (sWidth / sHeight);
+    ctx.imageSmoothingEnabled = false;
+    if (a.vx > 0) ctx.scale(-1, 1);
+    ctx.drawImage(img, sx, sy, sWidth, sHeight, Math.round(-a.w / 2), Math.round(-dHeight / 2), a.w, dHeight);
 }
+
+const TINTES_CRIATURA = {
+    aggressive: 'rgba(0, 100, 255, 0.4)',
+    rojo: 'rgba(255, 50, 50, 0.5)',
+    disparador: 'rgba(0, 255, 200, 0.4)',
+    dorado: 'rgba(255, 220, 100, 0.5)'
+};
 
 /**
  * Renderiza todas las criaturas marinas con frustum culling.
@@ -418,9 +178,9 @@ export function dibujarAnimales(ctx, ctxData) {
     const { animales, estadoJuego, W, H } = ctxData;
     if (!ctx || !Array.isArray(animales) || !estadoJuego) return;
 
+    const margin = 300;
     for (let i = 0; i < animales.length; i++) {
         const a = animales[i];
-        const margin = 300;
         if (
             a.x + margin < estadoJuego.cameraX ||
             a.x - margin > estadoJuego.cameraX + W ||
@@ -436,130 +196,41 @@ export function dibujarAnimales(ctx, ctxData) {
         if (a.tipo === 'baby_whale') {
             ctx.translate(a.x, a.y + offsetFlotante);
             if (babyWhaleListo && BABYWHALE_SPRITE_DATA) {
-                if (a.hp < a.maxHp) {
-                    const damageRatio = a.hp / a.maxHp;
-                    if (damageRatio < 0.5) {
-                        ctx.filter = 'hue-rotate(-15deg) brightness(1.2) saturate(2)';
-                    }
-                }
-                if (a.hp < a.maxHp) {
-                    const barW = 60;
-                    const barH = 5;
-                    const barY = -a.h / 2.5 - 15;
-                    ctx.fillStyle = '#555';
-                    ctx.fillRect(-barW / 2, barY, barW, barH);
-                    ctx.fillStyle = '#ff5c5c';
-                    ctx.fillRect(-barW / 2, barY, barW * (a.hp / a.maxHp), barH);
-                }
-                const frameData = BABYWHALE_SPRITE_DATA.frames[a.frame];
-                if (frameData) {
-                    const { x: sx, y: sy, w: sWidth, h: sHeight } = frameData.rect;
-                    const aspectRatio = sWidth / sHeight;
-                    const dHeight = a.w / aspectRatio;
-                    ctx.imageSmoothingEnabled = false;
-                    if (a.vx > 0) ctx.scale(-1, 1);
-                    ctx.drawImage(babyWhaleImg, sx, sy, sWidth, sHeight,
-                        Math.round(-a.w / 2), Math.round(-dHeight / 2), a.w, dHeight);
-                }
+                const filter = (a.hp < a.maxHp && (a.hp / a.maxHp) < 0.5)
+                    ? 'hue-rotate(-15deg) brightness(1.2) saturate(2)'
+                    : null;
+                dibujarSpriteAnimado(ctx, babyWhaleImg, BABYWHALE_SPRITE_DATA, a, 60, 5, -a.h / 2.5 - 15, '#ff5c5c', filter);
             }
         } else if (a.tipo === 'orca') {
             ctx.translate(a.x, a.y + offsetFlotante);
             if (orcaListo && ORCA_SPRITE_DATA) {
-                if (a.isHunting || (a.hp < a.maxHp)) {
-                    ctx.filter = 'hue-rotate(-10deg) brightness(1.2) saturate(1.5)';
-                }
-                if (a.hp < a.maxHp) {
-                    const barW = 80;
-                    const barH = 6;
-                    const barY = -a.h / 2 - 15;
-                    ctx.fillStyle = '#555';
-                    ctx.fillRect(-barW / 2, barY, barW, barH);
-                    ctx.fillStyle = '#ff5c5c';
-                    ctx.fillRect(-barW / 2, barY, barW * (a.hp / a.maxHp), barH);
-                }
-                const frameData = ORCA_SPRITE_DATA.frames[a.frame];
-                if (frameData) {
-                    const { x: sx, y: sy, w: sWidth, h: sHeight } = frameData.rect;
-                    const aspectRatio = sWidth / sHeight;
-                    const dHeight = a.w / aspectRatio;
-                    ctx.imageSmoothingEnabled = false;
-                    if (a.vx > 0) ctx.scale(-1, 1);
-                    ctx.drawImage(orcaImg, sx, sy, sWidth, sHeight,
-                        Math.round(-a.w / 2), Math.round(-dHeight / 2), a.w, dHeight);
-                }
+                const filter = (a.isHunting || a.hp < a.maxHp)
+                    ? 'hue-rotate(-10deg) brightness(1.2) saturate(1.5)'
+                    : null;
+                dibujarSpriteAnimado(ctx, orcaImg, ORCA_SPRITE_DATA, a, 80, 6, -a.h / 2 - 15, '#ff5c5c', filter);
             }
         } else if (a.tipo === 'whale') {
             ctx.translate(a.x, a.y + offsetFlotante);
             if (whaleListo && WHALE_SPRITE_DATA) {
-                if (a.isEnraged) {
-                    ctx.filter = 'hue-rotate(-20deg) brightness(1.3) saturate(2)';
-                }
-                if (a.hp < a.maxHp) {
-                    const barW = 100;
-                    const barH = 8;
-                    const barY = -a.h / 2 - 20;
-                    ctx.fillStyle = '#555';
-                    ctx.fillRect(-barW / 2, barY, barW, barH);
-                    ctx.fillStyle = a.isEnraged ? '#ff2222' : '#ff5c5c';
-                    ctx.fillRect(-barW / 2, barY, barW * (a.hp / a.maxHp), barH);
-                }
-                const frameData = WHALE_SPRITE_DATA.frames[a.frame];
-                if (frameData) {
-                    const { x: sx, y: sy, w: sWidth, h: sHeight } = frameData.rect;
-                    const aspectRatio = sWidth / sHeight;
-                    const dHeight = a.w / aspectRatio;
-                    ctx.imageSmoothingEnabled = false;
-                    if (a.vx > 0) ctx.scale(-1, 1);
-                    ctx.drawImage(whaleImg, sx, sy, sWidth, sHeight,
-                        Math.round(-a.w / 2), Math.round(-dHeight / 2), a.w, dHeight);
-                }
+                const filter = a.isEnraged ? 'hue-rotate(-20deg) brightness(1.3) saturate(2)' : null;
+                const barColor = a.isEnraged ? '#ff2222' : '#ff5c5c';
+                dibujarSpriteAnimado(ctx, whaleImg, WHALE_SPRITE_DATA, a, 100, 8, -a.h / 2 - 20, barColor, filter);
             }
         } else if (a.tipo === 'shark') {
             ctx.translate(a.x, a.y + offsetFlotante);
             if (sharkListo && SHARK_SPRITE_DATA) {
-                if (a.hp < a.maxHp) {
-                    const barW = 70;
-                    const barH = 5;
-                    const barY = -a.h / 2 - 15;
-                    ctx.fillStyle = '#555';
-                    ctx.fillRect(-barW / 2, barY, barW, barH);
-                    ctx.fillStyle = '#ff5c5c';
-                    ctx.fillRect(-barW / 2, barY, barW * (a.hp / a.maxHp), barH);
-                }
-                const frameData = SHARK_SPRITE_DATA.frames[a.frame];
-                if (frameData) {
-                    const { x: sx, y: sy, w: sWidth, h: sHeight } = frameData.rect;
-                    const aspectRatio = sWidth / sHeight;
-                    const dHeight = a.w / aspectRatio;
-                    ctx.imageSmoothingEnabled = false;
-                    if (a.vx > 0) ctx.scale(-1, 1);
-                    ctx.drawImage(sharkImg, sx, sy, sWidth, sHeight,
-                        Math.round(-a.w / 2), Math.round(-dHeight / 2), a.w, dHeight);
-                }
+                dibujarSpriteAnimado(ctx, sharkImg, SHARK_SPRITE_DATA, a, 70, 5, -a.h / 2 - 15, '#ff5c5c', null);
             }
         } else if (a.tipo === 'mierdei') {
             ctx.translate(a.x, a.y + offsetFlotante);
             if (mierdeiListo && MIERDEI_SPRITE_DATA) {
-                const frameData = MIERDEI_SPRITE_DATA.frames[a.frame];
-                if (frameData) {
-                    const { x: sx, y: sy, w: sWidth, h: sHeight } = frameData.rect;
-                    const aspectRatio = sWidth / sHeight;
-                    const dHeight = a.w / aspectRatio;
-                    ctx.imageSmoothingEnabled = false;
-                    if (a.vx > 0) ctx.scale(-1, 1);
-                    ctx.drawImage(mierdeiImg, sx, sy, sWidth, sHeight,
-                        Math.round(-a.w / 2), Math.round(-dHeight / 2), a.w, dHeight);
-                }
+                dibujarSpriteAnimado(ctx, mierdeiImg, MIERDEI_SPRITE_DATA, a, 0, 0, 0, null, null);
             }
         } else {
-            let tint = null;
-            if (a.tipo === 'aggressive') tint = 'rgba(0, 100, 255, 0.4)';
-            if (a.tipo === 'rojo') tint = 'rgba(255, 50, 50, 0.5)';
-            if (a.tipo === 'disparador') tint = 'rgba(0, 255, 200, 0.4)';
-            if (a.tipo === 'dorado') tint = 'rgba(255, 220, 100, 0.5)';
-
+            const tint = TINTES_CRIATURA[a.tipo] || null;
             if (criaturasListas && cFilas > 0) {
-                const sx = (a.frame % 2) * cFrameAncho, sy = (a.fila % cFilas) * cFrameAlto;
+                const sx = (a.frame % 2) * cFrameAncho;
+                const sy = (a.fila % cFilas) * cFrameAlto;
                 ctx.imageSmoothingEnabled = false;
                 const dx = Math.round(a.x - a.w / 2);
                 const dy = Math.round(a.y + offsetFlotante - a.h / 2);
@@ -576,15 +247,9 @@ export function dibujarAnimales(ctx, ctxData) {
             }
 
             if (a.tipo === 'disparador' && a.hp < a.maxHp) {
-                const barW = 60;
-                const barH = 5;
-                const barX = a.x - barW / 2;
-                const barY = a.y + offsetFlotante - a.h / 2 - 15;
                 const hpRatio = a.hp / a.maxHp;
-                ctx.fillStyle = '#555';
-                ctx.fillRect(barX, barY, barW, barH);
-                ctx.fillStyle = hpRatio > 0.5 ? '#5cff5c' : (hpRatio > 0.2 ? '#ffc95c' : '#ff5c5c');
-                ctx.fillRect(barX, barY, barW * hpRatio, barH);
+                const barColor = hpRatio > 0.5 ? '#5cff5c' : (hpRatio > 0.2 ? '#ffc95c' : '#ff5c5c');
+                dibujarBarraSalud(ctx, a.x - 30, a.y + offsetFlotante - a.h / 2 - 15, 60, 5, hpRatio, barColor);
             }
         }
         ctx.restore();
@@ -628,11 +293,9 @@ export function dibujarJugadorSubmarino(ctx, ctxData) {
         ctx.rotate(jugador.inclinacion * jugador.direccion);
     }
 
-    // --- Hélice ---
     if (propellerReady && propellerImg) {
         ctx.save();
-        const propOffsetX = -spriteAncho * robotEscala / 2 - 10;
-        ctx.translate(propOffsetX, 0);
+        ctx.translate(-spriteAncho * robotEscala / 2 - 10, 0);
         const propSize = 40;
 
         ctx.save();
@@ -656,18 +319,15 @@ export function dibujarJugadorSubmarino(ctx, ctxData) {
         ctx.restore();
     }
 
-    // --- Hector ---
     if (!estadoJuego.juegoPausadoPorDesconexion && !estadoJuego.juegoPausadoPorConexionMando) {
-        const dt = 1/60;
-        jugador.timerFrame += dt;
+        jugador.timerFrame += 1 / 60;
         if (jugador.timerFrame > 0.05) {
-            jugador.frame = (jugador.frame + 1);
+            jugador.frame = jugador.frame + 1;
             jugador.timerFrame = 0;
         }
     }
     dibujarHector(ctx, 0, 0, 0.35, jugador.frame);
 
-    // --- Carcasa de la Luz Frontal ---
     ctx.save();
     const lightDist = spriteAlto * robotEscala * 0.5 - 11;
     ctx.translate(lightDist - 5, 0);
@@ -695,11 +355,9 @@ export function dibujarJugadorSubmarino(ctx, ctxData) {
     }
     ctx.restore();
 
-    // --- Fuego de Propulsión (Boost) ---
     if (estadoJuego.boostActivo) {
         ctx.save();
-        const boostOffsetX = -spriteAncho * robotEscala / 2 - 25;
-        ctx.translate(boostOffsetX, 0);
+        ctx.translate(-spriteAncho * robotEscala / 2 - 25, 0);
 
         const boostIntensity = estadoJuego.boostEnergia / estadoJuego.boostMaxEnergia;
         const time = estadoJuego.tiempoTranscurrido;
@@ -744,31 +402,25 @@ export function dibujarJugadorSubmarino(ctx, ctxData) {
 
     ctx.restore();
 
-    // --- Armas del jugador ---
-    const drawContext = { ctx, estadoJuego, jugador, px, py, W, H };
-    Weapons.drawWeapons(drawContext);
+    Weapons.drawWeapons({ ctx, estadoJuego, jugador, px, py, W, H });
 
-    // --- Escudo de Energía ---
     if (estadoJuego.shieldActivo || estadoJuego.shieldHitTimer > 0) {
         ctx.save();
         ctx.translate(px, py);
 
-        const subVisualWidth = spriteAncho * robotEscala;
-        const shieldRadius = subVisualWidth * 0.65;
+        const shieldRadius = spriteAncho * robotEscala * 0.65;
         const time = estadoJuego.tiempoTranscurrido;
         let baseAlpha = 0;
 
         if (estadoJuego.shieldActivo) {
-            const energyRatio = estadoJuego.shieldEnergia / estadoJuego.shieldMaxEnergia;
-            baseAlpha = 0.2 + energyRatio * 0.4;
+            baseAlpha = 0.2 + (estadoJuego.shieldEnergia / estadoJuego.shieldMaxEnergia) * 0.4;
         }
 
         if (estadoJuego.shieldHitTimer > 0) {
             const hitProgress = estadoJuego.shieldHitTimer / 0.4;
             baseAlpha = Math.max(baseAlpha, hitProgress * 0.9);
             const rippleRadius = (1 - hitProgress) * shieldRadius * 1.5;
-            const rippleAlpha = hitProgress;
-            ctx.strokeStyle = `rgba(173, 216, 230, ${rippleAlpha})`;
+            ctx.strokeStyle = `rgba(173, 216, 230, ${hitProgress})`;
             ctx.lineWidth = 3 * hitProgress;
             ctx.beginPath();
             ctx.arc(0, 0, shieldRadius + rippleRadius * 0.2, 0, Math.PI * 2);
@@ -899,7 +551,6 @@ export function dibujarEscombrosMundo(ctx, ctxData) {
             ctx.arc(-4, 0, 4, 0, Math.PI * 2);
             ctx.fill();
         }
-
         ctx.restore();
     }
 }

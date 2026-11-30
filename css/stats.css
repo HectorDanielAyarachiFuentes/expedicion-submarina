@@ -1,14 +1,16 @@
 /* ===== HUD DINÁMICO DE ESTADÍSTICAS ===== */
 #game-stats-overlay {
     position: absolute;
-    bottom: 3vh;
-    left: 3vw;
+    bottom: clamp(10px, 2.2vh, 24px);
+    left: clamp(10px, 2.2vw, 32px);
     z-index: 6;
     pointer-events: none;
-    width: 280px;
+    box-sizing: border-box;
+    width: clamp(245px, 21vw, 290px);
+    max-height: calc(100vh - 110px);
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: clamp(4px, .85vh, 9px);
 
     /* Estilo diagonal para coincidir con el HUD superior */
     background: linear-gradient(300deg, rgba(var(--accent-blue-dark-rgb), .7), rgba(var(--bg-dark-rgb), .5) 70%);
@@ -18,12 +20,12 @@
     border-image-slice: 1;
     border-left: 5px solid var(--accent-yellow);
     border-radius: 0 10px 10px 0;
-    padding: 12px 20px 12px 16px;
+    padding: clamp(8px, 1.3vh, 12px) 18px clamp(8px, 1.3vh, 12px) 14px;
     clip-path: polygon(0 0, 95% 0, 100% 100%, 0% 100%);
     box-shadow: var(--glow-inset), -5px 0 15px -5px var(--accent-yellow);
 
     color: var(--text-light);
-    font-size: clamp(.7rem, 1.8vw, .9rem);
+    font-size: clamp(.68rem, min(1.5vw, 1.5vh), .86rem);
     text-shadow: 1px 1px 4px rgba(0, 0, 0, .7);
 
     /* Animación de entrada */
@@ -48,13 +50,13 @@
 #game-stats-overlay .stat-label {
     opacity: .8;
     text-transform: uppercase;
-    margin-right: 15px;
+    margin-right: 12px;
 }
 
 #game-stats-overlay .stat-value,
 #statAssassinValue {
     color: var(--accent-yellow);
-    font-size: clamp(.8rem, 2vw, 1rem);
+    font-size: clamp(.72rem, min(1.7vw, 1.65vh), .95rem);
     text-align: right;
     transition: color .2s ease-out, text-shadow .2s ease-out;
 }
