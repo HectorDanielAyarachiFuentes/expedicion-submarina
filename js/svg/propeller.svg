@@ -1,12 +1,57 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40" shape-rendering="crispEdges">
     <defs>
-        <linearGradient id="propBladeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" style="stop-color:#fef08a" />
-            <stop offset="100%" style="stop-color:#ca8a04" />
-        </linearGradient>
+        <g id="propBlade">
+            <rect x="24" y="17" width="3" height="6" fill="#0d1b26" />
+            <rect x="26" y="15" width="4" height="8" fill="#0d1b26" />
+            <rect x="29" y="13" width="6" height="9" fill="#0d1b26" />
+            <rect x="34" y="14" width="3" height="7" fill="#0d1b26" />
+            <rect x="36" y="16" width="2" height="4" fill="#0d1b26" />
+
+            <rect x="25" y="18" width="2" height="4" fill="#334155" />
+            <rect x="25" y="18" width="1" height="2" fill="#64748b" />
+
+            <rect x="27" y="19" width="3" height="3" fill="#7d4b0a" />
+            <rect x="30" y="19" width="5" height="2" fill="#7d4b0a" />
+            <rect x="35" y="18" width="1" height="2" fill="#7d4b0a" />
+
+            <rect x="27" y="17" width="3" height="2" fill="#b87612" />
+            <rect x="30" y="16" width="5" height="3" fill="#b87612" />
+            <rect x="35" y="16" width="1" height="2" fill="#b87612" />
+
+            <rect x="27" y="16" width="3" height="1" fill="#e29b1f" />
+            <rect x="30" y="14" width="5" height="2" fill="#e29b1f" />
+            <rect x="34" y="15" width="2" height="2" fill="#e29b1f" />
+            <rect x="36" y="17" width="1" height="2" fill="#e29b1f" />
+
+            <rect x="30" y="14" width="4" height="1" fill="#fbbf24" />
+            <rect x="31" y="14" width="2" height="1" fill="#fef08a" />
+            <rect x="34" y="15" width="2" height="1" fill="#fbbf24" />
+        </g>
     </defs>
-    <g transform="rotate(0 50 50)"><path d="M 50,50 C 55,30 85,35 95,50 L 50,50 Z" fill="url(#propBladeGrad)" /></g>
-    <g transform="rotate(120 50 50)"><path d="M 50,50 C 55,30 85,35 95,50 L 50,50 Z" fill="url(#propBladeGrad)" /></g>
-    <g transform="rotate(240 50 50)"><path d="M 50,50 C 55,30 85,35 95,50 L 50,50 Z" fill="url(#propBladeGrad)" /></g>
-    <circle cx="50" cy="50" r="15" fill="#eab308" stroke="#a16207" stroke-width="4"/>
+
+    <use href="#propBlade" />
+    <use href="#propBlade" transform="rotate(90 20 20)" />
+    <use href="#propBlade" transform="rotate(180 20 20)" />
+    <use href="#propBlade" transform="rotate(270 20 20)" />
+
+    <rect x="16" y="13" width="8" height="14" fill="#0d1b26" />
+    <rect x="14" y="15" width="12" height="10" fill="#0d1b26" />
+    <rect x="13" y="16" width="14" height="8" fill="#0d1b26" />
+
+    <rect x="16" y="14" width="8" height="12" fill="#334155" />
+    <rect x="14" y="16" width="12" height="8" fill="#334155" />
+
+    <rect x="16" y="15" width="8" height="10" fill="#b87612" />
+    <rect x="15" y="16" width="10" height="8" fill="#e29b1f" />
+    <rect x="16" y="15" width="6" height="2" fill="#fbbf24" />
+
+    <rect x="16" y="16" width="1" height="1" fill="#64748b" />
+    <rect x="23" y="16" width="1" height="1" fill="#64748b" />
+    <rect x="16" y="23" width="1" height="1" fill="#64748b" />
+    <rect x="23" y="23" width="1" height="1" fill="#64748b" />
+
+    <rect x="17" y="17" width="6" height="6" fill="#1e293b" />
+    <rect x="18" y="18" width="4" height="4" fill="#0284c7" />
+    <rect x="18" y="18" width="3" height="3" fill="#00e5ff" />
+    <rect x="19" y="19" width="1" height="1" fill="#e0f7fa" />
 </svg>

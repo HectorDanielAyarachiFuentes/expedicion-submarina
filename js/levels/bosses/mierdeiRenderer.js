@@ -6,6 +6,8 @@
 
 let laserPattern = null;
 let laserPatternReady = false;
+let laserPatternWidth = 256;
+let laserPatternHeight = 64;
 
 export function cargarPatronLaserMierdei(cargarImagen, ctx) {
     laserPatternReady = false;
@@ -15,12 +17,16 @@ export function cargarPatronLaserMierdei(cargarImagen, ctx) {
             return;
         }
         const patternCanvas = document.createElement('canvas');
-        patternCanvas.width = img.width;
-        patternCanvas.height = img.height;
+        const patW = img.width || 256;
+        const patH = img.height || 64;
+        patternCanvas.width = patW;
+        patternCanvas.height = patH;
         const patternCtx = patternCanvas.getContext('2d');
         if (!patternCtx) return;
-        patternCtx.drawImage(img, 0, 0);
-        laserPattern = ctx.createPattern(patternCanvas, 'repeat-y');
+        patternCtx.drawImage(img, 0, 0, patW, patH);
+        laserPattern = ctx.createPattern(patternCanvas, 'repeat-x');
+        laserPatternWidth = patW;
+        laserPatternHeight = patH;
         laserPatternReady = true;
     });
 }
@@ -108,13 +114,16 @@ export function dibujarJefeMierdei(ctx, jefe, patternOffsetY, mierdeiImg, MIERDE
         ctx.fillStyle = coreGrad;
         ctx.fillRect(0, -coreWidth, length, coreWidth * 2);
 
-        if (laserPatternReady && laserPattern) {
+        if (laserPatternReady && laserPattern && beamWidth > 0 && laserPatternHeight > 0) {
+            const scrollX = patternOffsetY % laserPatternWidth;
+            const patScaleY = beamWidth / laserPatternHeight;
             ctx.save();
-            ctx.translate(0, -patternOffsetY);
+            ctx.translate(scrollX, -beamWidth / 2);
+            ctx.scale(1, patScaleY);
             ctx.fillStyle = laserPattern;
             ctx.globalAlpha = 0.9 * intensity;
             ctx.globalCompositeOperation = 'lighter';
-            ctx.fillRect(0, -beamWidth / 2 + patternOffsetY, length, beamWidth);
+            ctx.fillRect(-scrollX, 0, length, laserPatternHeight);
             ctx.restore();
         } else {
             ctx.fillStyle = `rgba(255, 50, 50, ${0.4 * intensity})`;

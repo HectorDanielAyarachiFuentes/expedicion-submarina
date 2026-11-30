@@ -307,6 +307,7 @@ export function dibujarJugadorSubmarino(ctx, ctxData) {
         ctx.fillRect(14, -5, 8, 10);
         ctx.restore();
 
+        ctx.imageSmoothingEnabled = false;
         if (propellerCurrentSpeed > 35) {
             ctx.globalAlpha = 0.35;
             ctx.save(); ctx.rotate(propellerRotation - 0.2); ctx.drawImage(propellerImg, -propSize / 2, -propSize / 2, propSize, propSize); ctx.restore();

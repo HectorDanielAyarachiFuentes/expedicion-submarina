@@ -8,7 +8,12 @@ import {
     muzzleFlashes,
     thrusterPattern,
     thrusterPatternReady,
-    thrusterPatternOffsetX
+    thrusterPatternOffsetX,
+    thrusterPatternHeight,
+    harpoonImg,
+    harpoonReady,
+    torpedoImg,
+    torpedoReady
 } from './state.js';
 
 function drawGatling(ctx, px, py, jugador, estadoJuego) {
@@ -105,36 +110,38 @@ function drawLaser(ctx, px, py, jugador, estadoJuego, W) {
 
     const glowWidth = beamWidth * 2.5;
     const glowGrad = ctx.createLinearGradient(0, -glowWidth / 2, 0, glowWidth / 2);
-    glowGrad.addColorStop(0, 'rgba(255, 100, 100, 0)');
-    glowGrad.addColorStop(0.5, `rgba(255, 100, 100, ${energyRatio * 0.4})`);
-    glowGrad.addColorStop(1, 'rgba(255, 100, 100, 0)');
+    glowGrad.addColorStop(0, 'rgba(0, 229, 255, 0)');
+    glowGrad.addColorStop(0.5, `rgba(0, 229, 255, ${energyRatio * 0.42})`);
+    glowGrad.addColorStop(1, 'rgba(0, 229, 255, 0)');
     ctx.fillStyle = glowGrad;
     ctx.fillRect(0, -glowWidth / 2, length, glowWidth);
 
-    if (thrusterPatternReady && thrusterPattern) {
+    if (thrusterPatternReady && thrusterPattern && beamWidth > 0 && thrusterPatternHeight > 0) {
+        const patScaleY = beamWidth / thrusterPatternHeight;
         ctx.save();
-        ctx.translate(thrusterPatternOffsetX, 0);
+        ctx.translate(thrusterPatternOffsetX, -beamWidth / 2);
+        ctx.scale(1, patScaleY);
         ctx.globalCompositeOperation = 'lighter';
         ctx.fillStyle = thrusterPattern;
-        ctx.globalAlpha = 0.6 * energyRatio;
-        ctx.fillRect(-thrusterPatternOffsetX, -beamWidth / 2, length + thrusterPatternOffsetX, beamWidth);
+        ctx.globalAlpha = 0.85 * energyRatio;
+        ctx.fillRect(-thrusterPatternOffsetX, 0, length, thrusterPatternHeight);
         ctx.restore();
     }
 
     const coreWidth = beamWidth * 0.25;
     const coreGrad = ctx.createLinearGradient(0, -coreWidth / 2, 0, coreWidth / 2);
-    coreGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
-    coreGrad.addColorStop(0.5, `rgba(255, 255, 220, ${energyRatio})`);
-    coreGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    coreGrad.addColorStop(0, 'rgba(224, 247, 250, 0)');
+    coreGrad.addColorStop(0.5, `rgba(255, 255, 255, ${energyRatio})`);
+    coreGrad.addColorStop(1, 'rgba(224, 247, 250, 0)');
     ctx.fillStyle = coreGrad;
     ctx.fillRect(0, -coreWidth / 2, length, coreWidth);
 
     ctx.globalCompositeOperation = 'lighter';
     const flareRadius = beamWidth * 0.8;
     const flareGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, flareRadius);
-    flareGrad.addColorStop(0, `rgba(255, 255, 255, ${energyRatio * 0.9})`);
-    flareGrad.addColorStop(0.3, `rgba(255, 255, 200, ${energyRatio * 0.7})`);
-    flareGrad.addColorStop(1, 'rgba(255, 100, 100, 0)');
+    flareGrad.addColorStop(0, `rgba(255, 255, 255, ${energyRatio * 0.95})`);
+    flareGrad.addColorStop(0.35, `rgba(125, 211, 252, ${energyRatio * 0.75})`);
+    flareGrad.addColorStop(1, 'rgba(0, 229, 255, 0)');
     ctx.fillStyle = flareGrad;
     ctx.beginPath();
     ctx.arc(0, 0, flareRadius, 0, Math.PI * 2);
@@ -145,7 +152,7 @@ function drawLaser(ctx, px, py, jugador, estadoJuego, W) {
         const pX = Math.random() * length;
         const pY = (Math.random() - 0.5) * beamWidth;
         const pSize = Math.random() * 2 + 1;
-        ctx.fillStyle = `rgba(255, 255, 220, ${Math.random() * 0.8})`;
+        ctx.fillStyle = `rgba(224, 247, 250, ${Math.random() * 0.8})`;
         ctx.beginPath();
         ctx.arc(pX, pY, pSize, 0, Math.PI * 2);
         ctx.fill();
@@ -158,25 +165,37 @@ function drawHarpoon(ctx, px, py, jugador, estadoJuego) {
 
     const cannon = getCannonTransform(px, py, jugador, estadoJuego);
     ctx.save();
-    ctx.strokeStyle = '#666';
-    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(cannon.x, cannon.y);
     ctx.lineTo(jugador.garra.x, jugador.garra.y);
+    ctx.strokeStyle = '#0d1b26';
+    ctx.lineWidth = 4.5;
+    ctx.stroke();
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 2;
     ctx.stroke();
     ctx.restore();
 
     ctx.save();
     ctx.translate(jugador.garra.x, jugador.garra.y);
     ctx.rotate(Math.atan2(jugador.garra.dy, jugador.garra.dx));
-    ctx.fillStyle = '#999';
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(20, 0);
-    ctx.lineTo(10, -8);
-    ctx.lineTo(10, 8);
-    ctx.closePath();
-    ctx.fill();
+    if (harpoonReady && harpoonImg) {
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(harpoonImg, -4, -12, 40, 24);
+    } else {
+        ctx.fillStyle = '#475569';
+        ctx.strokeStyle = '#0d1b26';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(20, 0);
+        ctx.lineTo(10, -8);
+        ctx.lineTo(10, 8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+    }
     ctx.restore();
 }
 
@@ -185,22 +204,29 @@ function drawTorpedoes(ctx) {
         ctx.save();
         ctx.translate(t.x, t.y);
         ctx.rotate(t.angle);
-        const grad = ctx.createLinearGradient(-t.w / 2, 0, t.w / 2, 0);
-        grad.addColorStop(0, '#ffdd99');
-        grad.addColorStop(0.5, '#ffcc00');
-        grad.addColorStop(1, '#ffaa00');
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.moveTo(-t.w / 2, -t.h / 2);
-        ctx.lineTo(t.w / 2 - t.h, -t.h / 2);
-        ctx.arc(t.w / 2 - t.h, 0, t.h / 2, -Math.PI / 2, Math.PI / 2);
-        ctx.lineTo(-t.w / 2, t.h / 2);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = 'rgba(255, 200, 100, 0.7)';
-        ctx.beginPath();
-        ctx.arc(-t.w / 2, 0, t.h / 1.5, -Math.PI / 2, Math.PI / 2);
-        ctx.fill();
+        if (torpedoReady && torpedoImg) {
+            const drawW = t.w * 1.6;
+            const drawH = t.h * 2.4;
+            ctx.imageSmoothingEnabled = false;
+            ctx.drawImage(torpedoImg, -drawW / 2, -drawH / 2, drawW, drawH);
+        } else {
+            const grad = ctx.createLinearGradient(-t.w / 2, 0, t.w / 2, 0);
+            grad.addColorStop(0, '#ffdd99');
+            grad.addColorStop(0.5, '#ffcc00');
+            grad.addColorStop(1, '#ffaa00');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.moveTo(-t.w / 2, -t.h / 2);
+            ctx.lineTo(t.w / 2 - t.h, -t.h / 2);
+            ctx.arc(t.w / 2 - t.h, 0, t.h / 2, -Math.PI / 2, Math.PI / 2);
+            ctx.lineTo(-t.w / 2, t.h / 2);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = 'rgba(255, 200, 100, 0.7)';
+            ctx.beginPath();
+            ctx.arc(-t.w / 2, 0, t.h / 1.5, -Math.PI / 2, Math.PI / 2);
+            ctx.fill();
+        }
         ctx.restore();
     }
 }

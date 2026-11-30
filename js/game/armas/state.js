@@ -12,21 +12,49 @@ export const muzzleFlashes = [];
 export let thrusterPattern = null;
 export let thrusterPatternReady = false;
 export let thrusterPatternOffsetX = 0;
+export let thrusterPatternWidth = 256;
+export let thrusterPatternHeight = 32;
+
+export let harpoonImg = null;
+export let harpoonReady = false;
+
+export let torpedoImg = null;
+export let torpedoReady = false;
 
 /**
- * Carga la textura SVG del patrón de energía para el láser.
+ * Carga las texturas SVG para el láser, el arpón y los torpedos.
  */
 export function loadWeaponAssets(cargarImagen, ctx) {
+    thrusterPatternReady = false;
+    harpoonReady = false;
+    torpedoReady = false;
+
     cargarImagen('js/svg/thruster.svg', function (img) {
         if (!img) return;
         const patternCanvas = document.createElement('canvas');
-        patternCanvas.width = img.width;
-        patternCanvas.height = img.height;
+        const patW = img.width || 256;
+        const patH = img.height || 32;
+        patternCanvas.width = patW;
+        patternCanvas.height = patH;
         const patternCtx = patternCanvas.getContext('2d');
         if (!patternCtx) return;
-        patternCtx.drawImage(img, 0, 0);
+        patternCtx.drawImage(img, 0, 0, patW, patH);
         thrusterPattern = ctx.createPattern(patternCanvas, 'repeat-x');
+        thrusterPatternWidth = patW;
+        thrusterPatternHeight = patH;
         thrusterPatternReady = true;
+    });
+
+    cargarImagen('js/svg/harpoon.svg', function (img) {
+        if (!img) return;
+        harpoonImg = img;
+        harpoonReady = true;
+    });
+
+    cargarImagen('js/svg/torpedo.svg', function (img) {
+        if (!img) return;
+        torpedoImg = img;
+        torpedoReady = true;
     });
 }
 
@@ -44,5 +72,5 @@ export function initWeapons() {
  * Avanza el desplazamiento del patrón animado del láser.
  */
 export function advanceThrusterPattern(dtAjustado) {
-    thrusterPatternOffsetX = (thrusterPatternOffsetX - dtAjustado * 800) % 512;
+    thrusterPatternOffsetX = (thrusterPatternOffsetX + dtAjustado * 800) % thrusterPatternWidth;
 }
