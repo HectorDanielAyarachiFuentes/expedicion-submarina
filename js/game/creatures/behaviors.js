@@ -1,18 +1,20 @@
 'use strict';
 
 /**
- * Comportamientos de IA específicos por tipo de criatura marina.
+ * Comportamientos de IA específicos por tipo de criatura marina (Zero-GC y basados en dt).
  */
 
 import { clamp, lerp } from '../utils.js';
 import {
     calcularFuerzasCardumen,
     calcularFuerzaHuida,
+    calcularFuerzaEvasionEntorno,
     alertarPecesCercanos,
     calcularAnguloFlanqueoTiburon,
     calcularPosicionCercoOrca,
     CARDUMEN_RADIO_HUIDA,
-    CARDUMEN_VELOCIDAD_MAX
+    CARDUMEN_VELOCIDAD_MAX,
+    SHARK_RADIO_ACECHO
 } from '../ai.js';
 import { generarParticula } from '../particles.js';
 import {
@@ -29,6 +31,10 @@ const MIERDEI_ANIMATION_SPEED = 0.06;
 const BABYWHALE_ANIMATION_SPEED = 0.07;
 const ORCA_ANIMATION_SPEED = 0.06;
 
+// Buffers reutilizables para cálculos internos sin asignaciones por frame
+const _orcaInfoOut = { index: 0, total: 1 };
+const _queryProbe = { x: 0, y: 0, w: 600, h: 600 };
+
 function avanzarFrameSprite(a, dt, speed, spriteData) {
     a.timerFrame += dt;
     if (a.timerFrame >= speed) {
@@ -39,15 +45,88 @@ function avanzarFrameSprite(a, dt, speed, spriteData) {
     }
 }
 
-export function actualizarDisparador(a, dt, ctxData) {
-    const { jugador, estadoJuego, S, proyectilesEnemigos } = ctxData;
-    a.x += a.vx * dt;
-    a.y += Math.sin(estadoJuego.tiempoTranscurrido * 1.2 + a.semillaFase) * 60 * dt;
+function rotarAnguloLimitado(actual, objetivo, maxDelta) {
+    let diff = objetivo - actual;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    if (diff > maxDelta) return actual + maxDelta;
+    if (diff < -maxDelta) return actual - maxDelta;
+    return objetivo;
+}
 
+function obtenerCamaraX(estadoJuego) {
+    return (estadoJuego && estadoJuego.levelFlags && estadoJuego.levelFlags.scrollBackground !== false)
+        ? (estadoJuego.cameraX || 0)
+        : 0;
+}
+
+function calcularIndiceManadaOrca(a, animales) {
+    let index = 0;
+    let total = 0;
+    for (let i = 0; i < animales.length; i++) {
+        const otro = animales[i];
+        if (otro && otro.tipo === 'orca' && otro.packId === a.packId) {
+            if (otro === a) index = total;
+            total++;
+        }
+    }
+    _orcaInfoOut.index = index;
+    _orcaInfoOut.total = total > 0 ? total : 1;
+    return _orcaInfoOut;
+}
+
+function dispararFuriaBallenasContraOrca(orca, animales, sightRadius) {
+    const aggroSq = sightRadius * sightRadius;
+    for (let i = 0; i < animales.length; i++) {
+        const otra = animales[i];
+        if (!otra || otra.tipo !== 'whale') continue;
+        const dx = orca.x - otra.x;
+        const dy = orca.y - otra.y;
+        if (dx * dx + dy * dy < aggroSq) {
+            if (!otra.isEnraged) {
+                otra.isEnraged = true;
+                otra.vx *= 2.0;
+            }
+            otra.revengeTarget = orca;
+        }
+    }
+}
+
+/**
+ * Criatura artillera: dispara con puntería predictiva y mantiene distancia óptima.
+ */
+export function actualizarDisparador(a, dt, ctxData) {
+    const { jugador, estadoJuego, W, H, S, proyectilesEnemigos, minas, playerVx = 0, playerVy = 0 } = ctxData;
+
+    if (a.baseVx === undefined) a.baseVx = a.vx;
+    const dx = jugador.x - a.x;
+    const dy = jugador.y - a.y;
+    const dist = Math.hypot(dx, dy);
+
+    let targetVx = a.baseVx;
+    if (dist < 260 && jugador.x < a.x) {
+        // Kiting táctico: frena o retrocede suavemente si el submarino se acerca demasiado
+        targetVx = Math.abs(a.baseVx) * 0.65;
+    }
+
+    const evEnv = calcularFuerzaEvasionEntorno(a, jugador, minas, estadoJuego, true);
+    a.vx = lerp(a.vx, targetVx + evEnv.fx * 0.4, dt * 3.0);
+    a.x += a.vx * dt;
+    a.y = clamp(
+        a.y + (Math.sin(estadoJuego.tiempoTranscurrido * 1.4 + a.semillaFase) * 65 + evEnv.fy * 0.6) * dt,
+        45,
+        H - 45
+    );
+
+    const camX = obtenerCamaraX(estadoJuego);
     a.shootCooldown -= dt;
-    if (a.shootCooldown <= 0 && jugador.x < a.x) {
-        const angulo = Math.atan2(jugador.y - a.y, jugador.x - a.x);
-        const velocidadProyectil = 450;
+    if (a.shootCooldown <= 0 && jugador.x < a.x + 80 && a.x < camX + W + 40) {
+        const velocidadProyectil = 460;
+        const tiempoVuelo = Math.min(0.85, dist / velocidadProyectil);
+        const targetX = jugador.x + playerVx * tiempoVuelo * 0.75;
+        const targetY = clamp(jugador.y + playerVy * tiempoVuelo * 0.75, 45, H - 45);
+        const angulo = Math.atan2(targetY - a.y, targetX - a.x);
+
         proyectilesEnemigos.push({
             x: a.x, y: a.y,
             vx: Math.cos(angulo) * velocidadProyectil,
@@ -55,19 +134,22 @@ export function actualizarDisparador(a, dt, ctxData) {
             r: 8, color: '#9dffb0', vida: 4.0
         });
         S.reproducir('disparo_enemigo');
-        a.shootCooldown = 2.0 + Math.random() * 1.5;
+        a.shootCooldown = 1.9 + Math.random() * 1.3;
     }
 
     a.timerFrame += dt;
     if (a.timerFrame >= 0.2) { a.timerFrame -= 0.2; a.frame ^= 1; }
 }
 
+/**
+ * Cría de ballena: curiosa cerca de la madre y se oculta detrás de ella al huir.
+ */
 export function actualizarCriaBallena(a, dt, ctxData) {
-    const { animales, jugador, estadoJuego, S } = ctxData;
+    const { animales, jugador, estadoJuego, H, S, minas } = ctxData;
     const FLEE_RADIUS = 250;
-    const CURIOSITY_RADIUS = 400;
+    const CURIOSITY_RADIUS = 420;
     const playerDist = Math.hypot(jugador.x - a.x, jugador.y - a.y);
-    const motherNearby = a.mother && animales.includes(a.mother);
+    const motherNearby = Boolean(a.mother && animales.includes(a.mother));
     const distToMother = motherNearby ? Math.hypot(a.x - a.mother.x, a.y - a.mother.y) : Infinity;
 
     if (!a.estadoCria) a.estadoCria = 'normal';
@@ -91,7 +173,8 @@ export function actualizarCriaBallena(a, dt, ctxData) {
     } else if (a.estadoCria === 'huyendo' && !a.isFleeing) {
         a.estadoCria = 'normal';
     } else if (a.estadoCria === 'normal' && motherNearby && distToMother < 300) {
-        if (playerDist < CURIOSITY_RADIUS && playerDist > FLEE_RADIUS && Math.random() < 0.002) {
+        const curiosoPorLuz = estadoJuego.luzVisible ? 0.005 : 0.002;
+        if (playerDist < CURIOSITY_RADIUS && playerDist > FLEE_RADIUS && Math.random() < curiosoPorLuz) {
             a.estadoCria = 'curiosa';
             a.curiosidadTimer = 1.5 + Math.random();
         }
@@ -108,13 +191,21 @@ export function actualizarCriaBallena(a, dt, ctxData) {
     let targetX, targetY, speed;
     switch (a.estadoCria) {
         case 'huyendo':
-            targetX = motherNearby ? a.mother.x + 250 : a.x + 100;
-            targetY = motherNearby ? a.mother.y : a.y;
-            speed = 2.5;
+            if (motherNearby) {
+                const dxM = a.mother.x - jugador.x;
+                const dyM = a.mother.y - jugador.y;
+                const dM = Math.hypot(dxM, dyM) || 1;
+                targetX = a.mother.x + (dxM / dM) * 135;
+                targetY = a.mother.y + (dyM / dM) * 115;
+            } else {
+                targetX = a.x + 120;
+                targetY = a.y;
+            }
+            speed = 2.8;
             break;
         case 'curiosa':
-            targetX = a.x + (jugador.x - a.x) * 0.1;
-            targetY = a.y + (jugador.y - a.y) * 0.1;
+            targetX = a.x + (jugador.x - a.x) * 0.12;
+            targetY = a.y + (jugador.y - a.y) * 0.12;
             speed = 1.0;
             break;
         case 'juguetona':
@@ -141,131 +232,237 @@ export function actualizarCriaBallena(a, dt, ctxData) {
             break;
     }
 
-    a.x = lerp(a.x, targetX, dt * speed);
-    a.y = lerp(a.y, targetY, dt * speed);
-    a.y += Math.sin(estadoJuego.tiempoTranscurrido * 2.5 + a.semillaFase) * 50 * dt;
+    const evEnv = calcularFuerzaEvasionEntorno(a, jugador, minas, estadoJuego, true);
+    a.x = lerp(a.x, targetX + evEnv.fx * 0.25, dt * speed);
+    a.y = clamp(
+        lerp(a.y, targetY + evEnv.fy * 0.25, dt * speed) + Math.sin(estadoJuego.tiempoTranscurrido * 2.5 + a.semillaFase) * 50 * dt,
+        50,
+        H - 50
+    );
 
     avanzarFrameSprite(a, dt, BABYWHALE_ANIMATION_SPEED, BABYWHALE_SPRITE_DATA);
 }
 
+function buscarPresaOrca(orca, animales, spatialGrid, sightRadius) {
+    let bestBaby = null;
+    let minBabyDistSq = sightRadius * sightRadius;
+    let bestFish = null;
+    let minFishDistSq = minBabyDistSq;
+
+    let lista = animales;
+    if (spatialGrid && typeof spatialGrid.retrieve === 'function') {
+        _queryProbe.x = orca.x;
+        _queryProbe.y = orca.y;
+        _queryProbe.w = sightRadius * 2;
+        _queryProbe.h = sightRadius * 2;
+        lista = spatialGrid.retrieve(_queryProbe);
+    }
+
+    for (let i = 0; i < lista.length; i++) {
+        const other = lista[i];
+        if (!other || other.hp <= 0) continue;
+        const dx = orca.x - other.x;
+        const dy = orca.y - other.y;
+        const dSq = dx * dx + dy * dy;
+
+        if (other.tipo === 'baby_whale' && dSq < minBabyDistSq) {
+            minBabyDistSq = dSq;
+            bestBaby = other;
+        } else if ((other.tipo === 'normal' || other.tipo === 'rojo' || other.tipo === 'dorado') && dSq < minFishDistSq) {
+            minFishDistSq = dSq;
+            bestFish = other;
+        }
+    }
+
+    return bestBaby || bestFish;
+}
+
+/**
+ * Orca en manada: ejecuta cerco coordinado dinámico (aproximando -> embestida_cerco).
+ */
 export function actualizarOrca(a, dt, ctxData) {
-    const { animales, jugador, estadoJuego, W, H, S, generarGotasSangre, velocidadActual } = ctxData;
+    const { animales, jugador, estadoJuego, W, H, S, generarGotasSangre, velocidadActual, spatialGrid, minas } = ctxData;
     a.huntCooldown -= dt;
     a.attackTimer -= dt;
 
-    if (a.isHuntingAnimal && a.targetAnimal && animales.includes(a.targetAnimal) && a.targetAnimal.hp > 0) {
-        const target = a.targetAnimal;
-        const angle = Math.atan2(target.y - a.y, target.x - a.x);
-        const speed = 800;
-        a.vx = lerp(a.vx, Math.cos(angle) * speed, dt * 4.0);
-        a.vy = lerp(a.vy, Math.sin(angle) * speed, dt * 4.0);
+    if (!a.posicionCerco) a.posicionCerco = { x: a.x, y: a.y };
+    if (!a.faseCerco) a.faseCerco = 'patrulla';
+    if (a.cercoTimer === undefined) a.cercoTimer = 0;
 
-        if (Math.hypot(a.x - target.x, a.y - target.y) < a.r + target.r * 0.8 && a.attackTimer <= 0) {
-            const damage = a.isPackLeader ? 35 : 25;
-            target.hp -= damage;
-            a.attackTimer = 0.8;
-            generarGotasSangre(target.x, target.y);
-            S.reproducir('boss_hit');
+    const camX = obtenerCamaraX(estadoJuego);
+    const tienePresaViva = Boolean(a.isHuntingAnimal && a.targetAnimal && a.targetAnimal.hp > 0 && animales.includes(a.targetAnimal));
+    const objetivo = tienePresaViva ? a.targetAnimal : (a.isHunting ? jugador : null);
 
-            const esPresaProtegida = target.tipo === 'baby_whale' || ['normal', 'rojo', 'aggressive'].includes(target.tipo);
-            if (esPresaProtegida) {
-                const AGGRO_RADIUS = W * 0.7;
-                for (const otherAnimal of animales) {
-                    if (otherAnimal.tipo === 'whale' && Math.hypot(a.x - otherAnimal.x, a.y - otherAnimal.y) < AGGRO_RADIUS) {
-                        if (!otherAnimal.isEnraged) {
-                            otherAnimal.isEnraged = true;
-                            otherAnimal.vx *= 2.0;
-                        }
-                        otherAnimal.revengeTarget = a;
-                    }
-                }
-            }
-        }
-    } else if (a.isHunting) {
-        const angle = Math.atan2(jugador.y - a.y, jugador.x - a.x);
-        a.vx = lerp(a.vx, Math.cos(angle) * 700, dt * 3.0);
-        a.vy = lerp(a.vy, Math.sin(angle) * 700, dt * 3.0);
-        if (a.x < -a.w || a.x > W + a.w || a.y < -a.h || a.y > H + a.h) {
-            a.isHunting = false;
-        }
-    } else {
+    if (!objetivo) {
         a.isHuntingAnimal = false;
         a.targetAnimal = null;
         a.isHunting = false;
-        a.vx = -(velocidadActual() + 80) * (a.isPackLeader ? 1.1 : 1.0);
-        a.vy = Math.sin(estadoJuego.tiempoTranscurrido * 1.5 + a.semillaFase) * 50;
+        a.faseCerco = 'patrulla';
+
+        const baseSpeed = -(velocidadActual() + 80) * (a.isPackLeader ? 1.1 : 1.0);
+        const evEnv = calcularFuerzaEvasionEntorno(a, jugador, minas, estadoJuego, true);
+        a.vx = lerp(a.vx, baseSpeed + evEnv.fx * 0.4, dt * 3.0);
+        a.vy = Math.sin(estadoJuego.tiempoTranscurrido * 1.5 + a.semillaFase) * 55 + evEnv.fy * 0.4;
 
         if (a.huntCooldown <= 0) {
-            let bestTarget = null;
-            let minDistance = Infinity;
-            const SIGHT_RADIUS = W * 0.8;
+            const sightRadius = W * 0.85;
+            const bestTarget = buscarPresaOrca(a, animales, spatialGrid, sightRadius);
+            const distPlayer = Math.hypot(jugador.x - a.x, jugador.y - a.y);
 
-            for (const other of animales) {
-                if (other.tipo === 'baby_whale' && other.hp > 0) {
-                    const dist = Math.hypot(a.x - other.x, a.y - other.y);
-                    if (dist < SIGHT_RADIUS && dist < minDistance) {
-                        minDistance = dist;
-                        bestTarget = other;
-                    }
-                }
-            }
-            if (!bestTarget) {
-                minDistance = Infinity;
-                for (const other of animales) {
-                    if (['normal', 'rojo', 'aggressive'].includes(other.tipo)) {
-                        const dist = Math.hypot(a.x - other.x, a.y - other.y);
-                        if (dist < SIGHT_RADIUS && dist < minDistance) {
-                            minDistance = dist;
-                            bestTarget = other;
-                        }
-                    }
-                }
-            }
-
-            if (bestTarget) {
-                a.isHuntingAnimal = true;
-                a.targetAnimal = bestTarget;
-                a.huntCooldown = 8.0 + Math.random() * 4;
+            if (bestTarget || (jugador.x < a.x + W * 0.25 && a.x < camX + W + 100 && distPlayer < sightRadius)) {
+                const cazaAnimal = Boolean(bestTarget);
+                a.huntCooldown = cazaAnimal ? (7.5 + Math.random() * 3.5) : (5.0 + Math.random() * 2.5);
 
                 if (a.isPackLeader) {
-                    const manada = animales.filter(o => o.tipo === 'orca' && o.packId === a.packId);
-                    manada.forEach((packMate, index) => {
-                        if (packMate !== a) {
-                            packMate.isHuntingAnimal = true;
-                            packMate.targetAnimal = bestTarget;
-                            packMate.posicionCerco = calcularPosicionCercoOrca(packMate, bestTarget, index, manada.length);
-                            packMate.faseCerco = 'aproximando';
-                        }
-                    });
-                    a.faseCerco = 'liderando';
+                    let miembros = 0;
+                    for (let i = 0; i < animales.length; i++) {
+                        const mate = animales[i];
+                        if (!mate || mate.tipo !== 'orca' || mate.packId !== a.packId) continue;
+                        mate.isHuntingAnimal = cazaAnimal;
+                        mate.targetAnimal = cazaAnimal ? bestTarget : null;
+                        mate.isHunting = !cazaAnimal;
+                        mate.faseCerco = 'aproximando';
+                        mate.cercoTimer = 0;
+                        mate.packOrder = miembros++;
+                    }
+                } else {
+                    a.isHuntingAnimal = cazaAnimal;
+                    a.targetAnimal = cazaAnimal ? bestTarget : null;
+                    a.isHunting = !cazaAnimal;
+                    a.faseCerco = 'aproximando';
+                    a.cercoTimer = 0;
+                    a.packOrder = 0;
                 }
-            } else if (jugador.x < a.x && a.x < W) {
-                a.isHunting = true;
-                a.huntCooldown = 4.0 + Math.random() * 2;
             }
+        }
+    } else {
+        a.cercoTimer += dt;
+        const info = calcularIndiceManadaOrca(a, animales);
+        const radioCerco = a.isHuntingAnimal ? 190 : 250;
+
+        if (a.faseCerco === 'aproximando') {
+            calcularPosicionCercoOrca(
+                a, objetivo, info.index, info.total, estadoJuego.tiempoTranscurrido, radioCerco, a.posicionCerco
+            );
+            const dxC = a.posicionCerco.x - a.x;
+            const dyC = a.posicionCerco.y - a.y;
+            const distC = Math.hypot(dxC, dyC) || 1;
+            const speedCerco = 560;
+            const evEnv = calcularFuerzaEvasionEntorno(a, jugador, minas, estadoJuego, true);
+            a.vx = lerp(a.vx, (dxC / distC) * speedCerco + evEnv.fx * 0.3, dt * 4.5);
+            a.vy = lerp(a.vy, (dyC / distC) * speedCerco + evEnv.fy * 0.3, dt * 4.5);
+
+            const turnoEspera = 0.35 + (a.packOrder || info.index) * 0.28;
+            if ((distC < 85 && a.cercoTimer >= turnoEspera) || a.cercoTimer >= 2.2) {
+                a.faseCerco = 'embestida_cerco';
+                a.cercoTimer = 0;
+            }
+        } else {
+            const dxO = objetivo.x - a.x;
+            const dyO = objetivo.y - a.y;
+            const distO = Math.hypot(dxO, dyO) || 1;
+            const speedAttack = a.isHuntingAnimal ? 780 : 680;
+            a.vx = lerp(a.vx, (dxO / distO) * speedAttack, dt * 4.2);
+            a.vy = lerp(a.vy, (dyO / distO) * speedAttack, dt * 4.2);
+
+            if (a.isHuntingAnimal && distO < a.r + objetivo.r * 0.85 && a.attackTimer <= 0) {
+                const damage = a.isPackLeader ? 35 : 25;
+                objetivo.hp -= damage;
+                a.attackTimer = 0.75;
+                generarGotasSangre(objetivo.x, objetivo.y);
+                S.reproducir('boss_hit');
+
+                if (objetivo.tipo === 'baby_whale' || objetivo.tipo === 'normal' || objetivo.tipo === 'rojo') {
+                    dispararFuriaBallenasContraOrca(a, animales, W * 0.7);
+                }
+                a.faseCerco = 'aproximando';
+                a.cercoTimer = 0;
+            } else if (a.cercoTimer >= 1.8) {
+                a.isHunting = false;
+                a.isHuntingAnimal = false;
+                a.targetAnimal = null;
+                a.faseCerco = 'patrulla';
+                a.huntCooldown = 3.5 + Math.random() * 2;
+            }
+        }
+
+        if (a.x < camX - a.w * 1.5 || a.x > camX + W + a.w * 1.5 || a.y < -a.h || a.y > H + a.h) {
+            a.isHunting = false;
+            a.isHuntingAnimal = false;
+            a.targetAnimal = null;
+            a.faseCerco = 'patrulla';
         }
     }
 
     a.x += a.vx * dt;
-    a.y += a.vy * dt;
+    a.y = clamp(a.y + a.vy * dt, 40, H - 40);
     avanzarFrameSprite(a, dt, ORCA_ANIMATION_SPEED, ORCA_SPRITE_DATA);
 }
 
-export function actualizarTiburon(a, dt, ctxData) {
-    const { animales, jugador, W, H, S, particulasBurbujas, generarBurbujasEmbestidaTiburom, velocidadActual } = ctxData;
+function buscarObjetivoTiburon(a, animales, jugador, estadoJuego, spatialGrid, W) {
+    const camX = obtenerCamaraX(estadoJuego);
+    const radioJugador = SHARK_RADIO_ACECHO * (estadoJuego.luzVisible ? 1.25 : 1.0);
+    const distJugadorSq = (jugador.x - a.x) * (jugador.x - a.x) + (jugador.y - a.y) * (jugador.y - a.y);
 
-    if (a.isHunting) {
-        a.x += a.vx * dt;
-        a.y += a.vy * dt;
-        generarBurbujasEmbestidaTiburom(a.x, a.y);
-        if (a.x < -a.w || a.x > W + a.w || a.y < -a.h || a.y > H + a.h) {
-            a.isHunting = false;
-            a.isPackLeader = false;
-            a.vx = -(velocidadActual() + 60) * 0.9;
-            a.vy = 0;
+    if (distJugadorSq < radioJugador * radioJugador && a.x < camX + W + 40) {
+        return { esJugador: true, blanco: jugador };
+    }
+
+    let lista = animales;
+    const radioPresa = 340;
+    if (spatialGrid && typeof spatialGrid.retrieve === 'function') {
+        _queryProbe.x = a.x;
+        _queryProbe.y = a.y;
+        _queryProbe.w = radioPresa * 2;
+        _queryProbe.h = radioPresa * 2;
+        lista = spatialGrid.retrieve(_queryProbe);
+    }
+
+    let mejorPresa = null;
+    let minSq = radioPresa * radioPresa;
+    for (let i = 0; i < lista.length; i++) {
+        const otro = lista[i];
+        if (!otro || otro.hp <= 0) continue;
+        if (otro.tipo !== 'normal' && otro.tipo !== 'rojo' && otro.tipo !== 'baby_whale') continue;
+        const dx = otro.x - a.x;
+        const dy = otro.y - a.y;
+        const dSq = dx * dx + dy * dy;
+        if (dSq < minSq) {
+            minSq = dSq;
+            mejorPresa = otro;
         }
-    } else {
+    }
+
+    return mejorPresa ? { esJugador: false, blanco: mejorPresa } : null;
+}
+
+/**
+ * Tiburón cazador: FSM de patrulla -> acecho lateral -> telegrafía -> embestida controlada -> recuperación.
+ */
+export function actualizarTiburon(a, dt, ctxData) {
+    const {
+        animales, jugador, estadoJuego, W, H, S,
+        particulasBurbujas, generarBurbujasEmbestidaTiburom,
+        generarGotasSangre, velocidadActual, spatialGrid, minas
+    } = ctxData;
+
+    if (!a.sharkState) a.sharkState = 'patrulla';
+    if (a.sharkTimer === undefined) a.sharkTimer = 0;
+    if (a.flankIndex === undefined) a.flankIndex = 0;
+
+    const camX = obtenerCamaraX(estadoJuego);
+    const targetVivo = a.sharkTarget && a.sharkTarget.hp > 0 && animales.includes(a.sharkTarget);
+    const blancoActual = a.sharkTarget ? (targetVivo ? a.sharkTarget : null) : jugador;
+
+    if (a.sharkState === 'patrulla') {
+        a.isHunting = false;
+        const cruceroVx = -(velocidadActual() + 60) * 0.9;
+        const evEnv = calcularFuerzaEvasionEntorno(a, jugador, minas, estadoJuego, true);
+        a.vx = lerp(a.vx, cruceroVx + evEnv.fx * 0.4, dt * 3.0);
+        a.vy = lerp(a.vy, Math.sin(estadoJuego.tiempoTranscurrido * 1.4 + a.semillaFase) * 45 + evEnv.fy * 0.4, dt * 3.0);
         a.x += a.vx * dt;
+        a.y = clamp(a.y + a.vy * dt, 40, H - 40);
+
         if (Math.random() < 0.1) {
             generarParticula(particulasBurbujas, {
                 x: a.x + a.w / 2,
@@ -279,64 +476,183 @@ export function actualizarTiburon(a, dt, ctxData) {
         }
 
         a.huntCooldown -= dt;
-        if (a.huntCooldown <= 0 && jugador.x < a.x && a.x < W) {
-            a.isHunting = true;
-            a.isPackLeader = true;
-            const baseAngle = Math.atan2(jugador.y - a.y, jugador.x - a.x);
-            a.vx = Math.cos(baseAngle) * 600;
-            a.vy = Math.sin(baseAngle) * 600;
-            a.huntCooldown = 5.0 + Math.random() * 3;
-            S.reproducir('choque_ligero');
+        if (a.huntCooldown <= 0) {
+            const hallazgo = buscarObjetivoTiburon(a, animales, jugador, estadoJuego, spatialGrid, W);
+            if (hallazgo) {
+                a.sharkState = 'acecho';
+                a.sharkTimer = 0.75 + Math.random() * 0.45;
+                a.sharkTarget = hallazgo.esJugador ? null : hallazgo.blanco;
+                a.isPackLeader = true;
+                a.flankIndex = 0;
+                a.huntCooldown = 4.5 + Math.random() * 2.5;
 
-            const PACK_CALL_RADIUS = W * 0.6;
-            let followerIndex = 0;
-            for (const otherShark of animales) {
-                if (otherShark !== a && otherShark.tipo === 'shark' && !otherShark.isHunting) {
-                    if (Math.hypot(a.x - otherShark.x, a.y - otherShark.y) < PACK_CALL_RADIUS) {
-                        otherShark.isHunting = true;
-                        otherShark.isPackLeader = false;
-                        const flanqueoAngle = calcularAnguloFlanqueoTiburon(followerIndex, baseAngle);
-                        const followerSpeed = 550 + Math.random() * 100;
-                        otherShark.vx = Math.cos(flanqueoAngle) * followerSpeed;
-                        otherShark.vy = Math.sin(flanqueoAngle) * followerSpeed;
-                        otherShark.huntCooldown = 3.0 + Math.random() * 2;
-                        followerIndex++;
+                // Llamar hasta 2 tiburones cercanos para flanquear en pinza
+                const packSq = (W * 0.6) * (W * 0.6);
+                let followerIndex = 1;
+                for (let i = 0; i < animales.length && followerIndex <= 2; i++) {
+                    const other = animales[i];
+                    if (!other || other === a || other.tipo !== 'shark' || other.sharkState !== 'patrulla') continue;
+                    const dxS = a.x - other.x;
+                    const dyS = a.y - other.y;
+                    if (dxS * dxS + dyS * dyS < packSq) {
+                        other.sharkState = 'acecho';
+                        other.sharkTimer = 0.9 + followerIndex * 0.2;
+                        other.sharkTarget = a.sharkTarget;
+                        other.isPackLeader = false;
+                        other.flankIndex = followerIndex++;
+                        other.huntCooldown = 4.0 + Math.random() * 2.0;
                     }
                 }
             }
+        }
+    } else if (a.sharkState === 'acecho') {
+        a.isHunting = false;
+        if (!blancoActual) {
+            a.sharkState = 'recuperacion';
+            a.sharkTimer = 0.4;
+        } else {
+            a.sharkTimer -= dt;
+            const angDirecto = Math.atan2(blancoActual.y - a.y, blancoActual.x - a.x);
+            const angFlanqueo = a.isPackLeader
+                ? angDirecto + Math.sin(estadoJuego.tiempoTranscurrido * 3 + a.semillaFase) * 0.35
+                : calcularAnguloFlanqueoTiburon(a.flankIndex, angDirecto);
+            const evEnv = calcularFuerzaEvasionEntorno(a, jugador, minas, estadoJuego, true);
+            a.vx = lerp(a.vx, Math.cos(angFlanqueo) * 340 + evEnv.fx * 0.3, dt * 4.0);
+            a.vy = lerp(a.vy, Math.sin(angFlanqueo) * 340 + evEnv.fy * 0.3, dt * 4.0);
+            a.x += a.vx * dt;
+            a.y = clamp(a.y + a.vy * dt, 40, H - 40);
+
+            if (a.sharkTimer <= 0) {
+                a.sharkState = 'telegrafia';
+                a.sharkTimer = 0.35;
+                a.chargeAngle = Math.atan2(blancoActual.y - a.y, blancoActual.x - a.x);
+            }
+        }
+    } else if (a.sharkState === 'telegrafia') {
+        a.isHunting = true;
+        a.sharkTimer -= dt;
+        if (blancoActual) {
+            a.chargeAngle = Math.atan2(blancoActual.y - a.y, blancoActual.x - a.x);
+        }
+        // Frena suavemente manteniendo la orientación hacia la presa antes de lanzarse
+        a.vx = Math.cos(a.chargeAngle) * 45;
+        a.vy = Math.sin(a.chargeAngle) * 45;
+        a.x += a.vx * dt;
+        a.y += a.vy * dt;
+
+        if (a.sharkTimer <= 0) {
+            a.sharkState = 'embestida';
+            a.sharkTimer = 1.35;
+            S.reproducir('choque_ligero');
+        }
+    } else if (a.sharkState === 'embestida') {
+        a.isHunting = true;
+        a.sharkTimer -= dt;
+
+        // Corrección suave de rumbo solo al inicio de la embestida para ser justo y esquivable
+        if (blancoActual && a.sharkTimer > 0.90) {
+            const angObj = Math.atan2(blancoActual.y - a.y, blancoActual.x - a.x);
+            a.chargeAngle = rotarAnguloLimitado(a.chargeAngle, angObj, 1.35 * dt);
+        }
+
+        const speedCharge = a.isPackLeader ? 640 : 590;
+        a.vx = Math.cos(a.chargeAngle) * speedCharge;
+        a.vy = Math.sin(a.chargeAngle) * speedCharge;
+        a.x += a.vx * dt;
+        a.y = clamp(a.y + a.vy * dt, 35, H - 35);
+        generarBurbujasEmbestidaTiburom(a.x, a.y);
+
+        if (a.sharkTarget && blancoActual) {
+            const dxM = blancoActual.x - a.x;
+            const dyM = blancoActual.y - a.y;
+            if (dxM * dxM + dyM * dyM < (a.r + blancoActual.r * 0.8) * (a.r + blancoActual.r * 0.8)) {
+                blancoActual.hp -= 35;
+                generarGotasSangre(blancoActual.x, blancoActual.y);
+                S.reproducir('boss_hit');
+                if (blancoActual.tipo === 'baby_whale') dispararFuriaBallenasContraOrca(a, animales, W * 0.7);
+                a.sharkState = 'recuperacion';
+                a.sharkTimer = 0.75;
+            }
+        }
+
+        if (
+            a.sharkTimer <= 0 ||
+            a.x < camX - a.w ||
+            a.x > camX + W + a.w ||
+            a.y <= 36 ||
+            a.y >= H - 36
+        ) {
+            a.sharkState = 'recuperacion';
+            a.sharkTimer = 0.65;
+        }
+    } else {
+        a.isHunting = false;
+        a.isPackLeader = false;
+        a.sharkTarget = null;
+        a.sharkTimer -= dt;
+        const cruceroVx = -(velocidadActual() + 60) * 0.9;
+        a.vx = lerp(a.vx, cruceroVx, dt * 3.5);
+        a.vy = lerp(a.vy, 0, dt * 4.0);
+        a.x += a.vx * dt;
+        a.y = clamp(a.y + a.vy * dt, 40, H - 40);
+
+        if (a.sharkTimer <= 0) {
+            a.sharkState = 'patrulla';
+            a.huntCooldown = 3.2 + Math.random() * 2.3;
         }
     }
 
     avanzarFrameSprite(a, dt, SHARK_ANIMATION_SPEED, SHARK_SPRITE_DATA);
 }
 
+/**
+ * Ballena madre: protección activa entre amenaza y crías, coletazo telegrafiado y furia.
+ */
 export function actualizarBallena(a, dt, ctxData) {
-    const { animales, jugador, estadoJuego, H, S, particulasBurbujas, generarChorroDeAgua, generarGotasSangre, perderJuego } = ctxData;
+    const {
+        animales, jugador, estadoJuego, H, S,
+        particulasBurbujas, generarChorroDeAgua, generarGotasSangre, perderJuego, minas
+    } = ctxData;
 
     if (!a.isEnraged && a.hp > 0 && a.hp <= a.maxHp * 0.35) {
         a.isEnraged = true;
-        a.vx *= 2.5;
+        a.vx *= 2.2;
         S.reproducir('boss_hit');
         generarGotasSangre(a.x, a.y);
     }
 
-    const PROTECTION_RADIUS = 400;
+    const PROTECTION_RADIUS = 420;
     let closestThreatenedBaby = null;
-    let minPlayerDist = PROTECTION_RADIUS;
-    for (const other of animales) {
-        if (other.tipo === 'baby_whale' && other.mother === a) {
-            const dist = Math.hypot(jugador.x - other.x, jugador.y - other.y);
-            if (dist < minPlayerDist) {
-                minPlayerDist = dist;
+    let minThreatDist = PROTECTION_RADIUS;
+    let amenazaParaBebe = jugador;
+
+    for (let i = 0; i < animales.length; i++) {
+        const other = animales[i];
+        if (!other || other.tipo !== 'baby_whale' || other.mother !== a) continue;
+
+        const distPlayer = Math.hypot(jugador.x - other.x, jugador.y - other.y);
+        if (distPlayer < minThreatDist) {
+            minThreatDist = distPlayer;
+            closestThreatenedBaby = other;
+            amenazaParaBebe = jugador;
+        }
+
+        for (let j = 0; j < animales.length; j++) {
+            const pred = animales[j];
+            if (!pred || (pred.tipo !== 'orca' && pred.tipo !== 'shark')) continue;
+            const dPred = Math.hypot(pred.x - other.x, pred.y - other.y);
+            if (dPred < minThreatDist) {
+                minThreatDist = dPred;
                 closestThreatenedBaby = other;
+                amenazaParaBebe = pred;
             }
         }
     }
-    a.isProtecting = !!closestThreatenedBaby;
+    a.isProtecting = Boolean(closestThreatenedBaby);
     a.protectedBaby = closestThreatenedBaby;
 
     a.spoutCooldown -= dt;
-    if (a.spoutCooldown <= 0 && !a.isTailSwiping) {
+    if (a.spoutCooldown <= 0 && !a.isTailSwiping && !(a.tailWindupTimer > 0)) {
         const dirY = a.y > H / 2 ? -1 : 1;
         generarChorroDeAgua(a.x - a.w * 0.2, a.y, dirY);
         a.spoutCooldown = 3.5 + Math.random() * 2.5;
@@ -349,14 +665,22 @@ export function actualizarBallena(a, dt, ctxData) {
         a.songCooldown = 5.0 + Math.random() * 5.0;
     }
 
+    if (a.tailWindupTimer === undefined) a.tailWindupTimer = 0;
+
     a.tailSwipeCooldown -= dt;
-    if (a.tailSwipeCooldown <= 0 && !a.isTailSwiping && jugador.x > a.x) {
-        a.isTailSwiping = true;
-        a.tailSwipeProgress = 0;
-        a.tailSwipeCooldown = 6.0 + Math.random() * 4.0;
+    if (a.tailSwipeCooldown <= 0 && !a.isTailSwiping && a.tailWindupTimer <= 0 && jugador.x > a.x && Math.hypot(jugador.x - a.x, jugador.y - a.y) < 320) {
+        a.tailWindupTimer = 0.42;
+        a.tailSwipeCooldown = 5.5 + Math.random() * 3.5;
     }
 
-    if (a.isTailSwiping) {
+    if (a.tailWindupTimer > 0) {
+        a.tailWindupTimer -= dt;
+        if (a.tailWindupTimer <= 0) {
+            a.tailWindupTimer = 0;
+            a.isTailSwiping = true;
+            a.tailSwipeProgress = 0;
+        }
+    } else if (a.isTailSwiping) {
         a.tailSwipeProgress += dt * 4;
         const tailX = a.x + a.w / 2;
         if (Math.hypot(jugador.x - tailX, jugador.y - a.y) < jugador.r + 60) {
@@ -372,8 +696,8 @@ export function actualizarBallena(a, dt, ctxData) {
     } else if (a.revengeTarget) {
         const target = a.revengeTarget;
         const angle = Math.atan2(target.y - a.y, target.x - a.x);
-        a.vx = lerp(a.vx, Math.cos(angle) * 500, dt * 3.5);
-        a.vy = lerp(a.vy, Math.sin(angle) * 500, dt * 3.5);
+        a.vx = lerp(a.vx, Math.cos(angle) * 520, dt * 3.5);
+        a.vy = lerp(a.vy, Math.sin(angle) * 520, dt * 3.5);
 
         if (a.collisionCooldown <= 0 && Math.hypot(a.x - target.x, a.y - target.y) < a.r + target.r * 0.8) {
             target.hp -= 40;
@@ -387,26 +711,26 @@ export function actualizarBallena(a, dt, ctxData) {
         }
     } else if (a.isProtecting && a.protectedBaby) {
         const baby = a.protectedBaby;
-        const dxToPlayer = jugador.x - baby.x;
-        const dyToPlayer = jugador.y - baby.y;
-        const distToPlayer = Math.hypot(dxToPlayer, dyToPlayer) || 1;
-        const targetX = baby.x + (dxToPlayer / distToPlayer) * 120;
-        const targetY = baby.y + (dyToPlayer / distToPlayer) * 120;
+        const dxToThreat = amenazaParaBebe.x - baby.x;
+        const dyToThreat = amenazaParaBebe.y - baby.y;
+        const distToThreat = Math.hypot(dxToThreat, dyToThreat) || 1;
+        const targetX = baby.x + (dxToThreat / distToThreat) * 125;
+        const targetY = baby.y + (dyToThreat / distToThreat) * 125;
         const angleToTarget = Math.atan2(targetY - a.y, targetX - a.x);
 
         a.vx = lerp(a.vx, Math.cos(angleToTarget) * 450, dt * 3.0);
         a.vy = lerp(a.vy, Math.sin(angleToTarget) * 450, dt * 3.0);
 
-        if (a.tailSwipeCooldown <= 0 && Math.hypot(jugador.x - a.x, jugador.y - a.y) < 200) {
-            a.isTailSwiping = true;
-            a.tailSwipeProgress = 0;
+        if (a.tailSwipeCooldown <= 0 && Math.hypot(jugador.x - a.x, jugador.y - a.y) < 210) {
+            a.tailWindupTimer = 0.35;
             a.tailSwipeCooldown = 4.0 + Math.random() * 3.0;
         }
     } else {
         if (a.isPatrolling && ((a.x < a.patrolMinX && a.vx < 0) || (a.x > a.patrolMaxX && a.vx > 0))) {
             a.vx *= -1;
         }
-        a.vy = Math.sin(estadoJuego.tiempoTranscurrido * 0.5 + a.semillaFase) * 20;
+        const evEnv = calcularFuerzaEvasionEntorno(a, jugador, minas, estadoJuego, true);
+        a.vy = Math.sin(estadoJuego.tiempoTranscurrido * 0.5 + a.semillaFase) * 24 + evEnv.fy * 0.25;
     }
 
     if (a.collisionCooldown > 0) a.collisionCooldown -= dt;
@@ -415,9 +739,9 @@ export function actualizarBallena(a, dt, ctxData) {
         a.isEnraged = false;
     }
 
-    if (!a.isTailSwiping) {
+    if (!a.isTailSwiping && a.tailWindupTimer <= 0) {
         a.x += a.vx * dt;
-        a.y += a.vy * dt;
+        a.y = clamp(a.y + a.vy * dt, 70, H - 70);
     }
 
     if (Math.random() < 0.25) {
@@ -435,13 +759,112 @@ export function actualizarBallena(a, dt, ctxData) {
     avanzarFrameSprite(a, dt, WHALE_ANIMATION_SPEED, WHALE_SPRITE_DATA);
 }
 
-export function actualizarMierdei(a, dt) {
+/**
+ * Mierdei común: nado errático en enjambre con pequeños acelerones horizontales.
+ */
+export function actualizarMierdei(a, dt, ctxData) {
+    const jugador = ctxData && ctxData.jugador;
+    const estadoJuego = ctxData && ctxData.estadoJuego;
+    const H = (ctxData && ctxData.H) || 768;
+    const minas = ctxData && ctxData.minas;
+
+    if (a.baseVx === undefined) a.baseVx = a.vx;
+    if (a.dashTimer === undefined) a.dashTimer = 1.2 + Math.random() * 1.5;
+
+    a.dashTimer -= dt;
+    const tiempo = estadoJuego ? estadoJuego.tiempoTranscurrido : 0;
+    const evEnv = calcularFuerzaEvasionEntorno(a, jugador, minas, estadoJuego, true);
+
+    let speedMult = 1.0;
+    let vyOsc = Math.sin(tiempo * 4.5 + a.semillaFase) * 110;
+    if (jugador && Math.abs(jugador.y - a.y) < 110 && a.x > jugador.x && a.dashTimer <= 0) {
+        speedMult = 1.65;
+        vyOsc = lerp(0, jugador.y - a.y, 1.5);
+        if (a.dashTimer < -0.55) {
+            a.dashTimer = 1.6 + Math.random() * 1.4;
+        }
+    }
+
+    a.vx = lerp(a.vx, a.baseVx * speedMult + evEnv.fx * 0.3, dt * 4.0);
     a.x += a.vx * dt;
+    a.y = clamp(a.y + (vyOsc + evEnv.fy * 0.5) * dt, 45, H - 45);
     avanzarFrameSprite(a, dt, MIERDEI_ANIMATION_SPEED, MIERDEI_SPRITE_DATA);
 }
 
+/**
+ * Esbirros agresivos ('aggressive'): rompen cardumen y hostigan al submarino como pirañas.
+ */
+function actualizarPezAgresivo(a, dt, ctxData) {
+    const { animales, jugador, estadoJuego, H, particulasBurbujas, spatialGrid, minas } = ctxData;
+    if (a.vy === undefined) a.vy = 0;
+
+    const fuerzasGrupo = calcularFuerzasCardumen(a, animales, spatialGrid);
+    const evMinas = calcularFuerzaEvasionEntorno(a, jugador, minas, estadoJuego, true);
+
+    const rangoAgro = estadoJuego && estadoJuego.luzVisible ? 660 : 520;
+    const dx = jugador.x - a.x;
+    const dy = jugador.y - a.y;
+    const distSq = dx * dx + dy * dy;
+
+    let vxFinal = a.vx + fuerzasGrupo.fx * dt * 0.5 + evMinas.fx * dt;
+    let vyFinal = a.vy + fuerzasGrupo.fy * dt * 0.5 + evMinas.fy * dt;
+
+    if (distSq < rangoAgro * rangoAgro && distSq > 1) {
+        a.agroActivo = true;
+        const dist = Math.sqrt(distSq);
+        const zig = Math.sin(estadoJuego.tiempoTranscurrido * 6 + a.semillaFase) * 95;
+        const nx = dx / dist;
+        const ny = dy / dist;
+        vxFinal = lerp(vxFinal, nx * 310 - ny * zig, dt * 4.5);
+        vyFinal = lerp(vyFinal, ny * 310 + nx * zig, dt * 4.5);
+    } else {
+        a.agroActivo = false;
+        vyFinal += Math.sin(estadoJuego.tiempoTranscurrido * 3 + a.semillaFase) * 60 * dt;
+    }
+
+    const vel = Math.hypot(vxFinal, vyFinal);
+    const maxAgro = 340;
+    if (vel > maxAgro) {
+        const f = maxAgro / vel;
+        vxFinal *= f;
+        vyFinal *= f;
+    }
+
+    a.vx = lerp(a.vx, vxFinal, dt * 4.0);
+    a.vy = lerp(a.vy, vyFinal, dt * 4.0);
+    a.x += a.vx * dt;
+    a.y = clamp(a.y + a.vy * dt, 50, H - 50);
+
+    if (Math.random() < 0.2) {
+        generarParticula(particulasBurbujas, {
+            x: a.x + a.w / 2,
+            y: a.y,
+            vx: 25 + Math.random() * 20,
+            vy: (Math.random() - 0.5) * 20 - 10,
+            r: Math.random() * 1.5 + 0.6,
+            vida: 0.7 + Math.random() * 0.6,
+            color: ''
+        });
+    }
+
+    a.timerFrame += dt;
+    if (a.timerFrame >= 0.16) { a.timerFrame -= 0.16; a.frame ^= 1; }
+}
+
+/**
+ * Cardúmenes inteligentes (normal, rojo, dorado) + enrutamiento para peces agresivos.
+ */
 export function actualizarCardumen(a, dt, ctxData) {
-    const { animales, jugador, estadoJuego, W, H, particulasBurbujas, velocidadActual } = ctxData;
+    if (a.tipo === 'aggressive') {
+        actualizarPezAgresivo(a, dt, ctxData);
+        return;
+    }
+
+    const {
+        animales, jugador, estadoJuego, W, H,
+        particulasBurbujas, velocidadActual, spatialGrid, minas,
+        playerVx = 0, playerVy = 0
+    } = ctxData;
     if (a.vy === undefined) a.vy = 0;
 
     if (a.alertaTimer !== undefined && a.alertaTimer > 0) {
@@ -449,25 +872,40 @@ export function actualizarCardumen(a, dt, ctxData) {
         if (a.alertaTimer <= 0) a.alertado = false;
     }
 
-    const fuerzasCardumen = calcularFuerzasCardumen(a, animales);
-    const fuerzasHuida = calcularFuerzaHuida(a, jugador, animales, estadoJuego);
+    const fuerzasCardumen = calcularFuerzasCardumen(a, animales, spatialGrid);
+    const fuerzasHuida = calcularFuerzaHuida(a, jugador, animales, estadoJuego, spatialGrid);
+    const fuerzasEntorno = calcularFuerzaEvasionEntorno(a, jugador, minas, estadoJuego, false);
 
+    const factorLuz = (estadoJuego && estadoJuego.luzVisible) ? 1.35 : 1.0;
+    const radioAlertaJugador = CARDUMEN_RADIO_HUIDA * 0.5 * factorLuz;
     const distJugador = jugador ? Math.hypot(a.x - jugador.x, a.y - jugador.y) : Infinity;
-    if (distJugador < CARDUMEN_RADIO_HUIDA * 0.5 && !a.yaAlerto) {
-        alertarPecesCercanos(a, animales);
+
+    if (distJugador < radioAlertaJugador && !a.yaAlerto) {
+        alertarPecesCercanos(a, animales, spatialGrid);
         a.yaAlerto = true;
     }
-    if (distJugador > CARDUMEN_RADIO_HUIDA) {
+    if (distJugador > CARDUMEN_RADIO_HUIDA * factorLuz) {
         a.yaAlerto = false;
     }
 
     let vxFinal = a.vx;
     let vyFinal = a.vy;
-    const hayAmenaza = Math.hypot(fuerzasHuida.fx, fuerzasHuida.fy) > 50;
+    const hayAmenaza = (fuerzasHuida.fx * fuerzasHuida.fx + fuerzasHuida.fy * fuerzasHuida.fy) > 2500 ||
+        (fuerzasEntorno.fx * fuerzasEntorno.fx + fuerzasEntorno.fy * fuerzasEntorno.fy) > 2500;
 
     if (hayAmenaza || a.alertado) {
-        vxFinal += fuerzasHuida.fx * dt + fuerzasCardumen.fx * dt * 0.3;
-        vyFinal += fuerzasHuida.fy * dt + fuerzasCardumen.fy * dt * 0.3;
+        vxFinal += (fuerzasHuida.fx + fuerzasEntorno.fx + fuerzasCardumen.fx * 0.3) * dt;
+        vyFinal += (fuerzasHuida.fy + fuerzasEntorno.fy + fuerzasCardumen.fy * 0.3) * dt;
+
+        // Kiting táctico del pez dorado: esquiva perpendicular al movimiento del submarino
+        if (a.tipo === 'dorado' && distJugador < 350 && (playerVx !== 0 || playerVy !== 0)) {
+            const pSpeed = Math.hypot(playerVx, playerVy) || 1;
+            const perpX = -playerVy / pSpeed;
+            const perpY = playerVx / pSpeed;
+            const side = ((a.x - jugador.x) * perpX + (a.y - jugador.y) * perpY) >= 0 ? 1 : -1;
+            vxFinal += perpX * side * 260 * dt;
+            vyFinal += perpY * side * 260 * dt;
+        }
     } else {
         switch (a.patronMovimiento) {
             case 'sinusoidal':
@@ -492,19 +930,22 @@ export function actualizarCardumen(a, dt, ctxData) {
                 vyFinal += Math.sin(estadoJuego.tiempoTranscurrido * 2 + a.semillaFase) * 30;
                 break;
         }
-        vxFinal += fuerzasCardumen.fx * dt;
-        vyFinal += fuerzasCardumen.fy * dt;
+        vxFinal += (fuerzasCardumen.fx + fuerzasEntorno.fx) * dt;
+        vyFinal += (fuerzasCardumen.fy + fuerzasEntorno.fy) * dt;
     }
 
+    const multEspecieMax = a.tipo === 'dorado' ? 2.45 : (a.tipo === 'rojo' ? 2.2 : 2.0);
+    const maxSpeed = CARDUMEN_VELOCIDAD_MAX * multEspecieMax;
     const velocidadActualPez = Math.hypot(vxFinal, vyFinal);
-    if (velocidadActualPez > CARDUMEN_VELOCIDAD_MAX * 2) {
-        const factor = (CARDUMEN_VELOCIDAD_MAX * 2) / velocidadActualPez;
+    if (velocidadActualPez > maxSpeed) {
+        const factor = maxSpeed / velocidadActualPez;
         vxFinal *= factor;
         vyFinal *= factor;
     }
 
-    a.vx = lerp(a.vx, vxFinal, dt * 3);
-    a.vy = lerp(a.vy, vyFinal, dt * 3);
+    const agilidad = a.tipo === 'dorado' ? 4.8 : (a.tipo === 'rojo' ? 4.2 : 3.0);
+    a.vx = lerp(a.vx, vxFinal, dt * agilidad);
+    a.vy = lerp(a.vy, vyFinal, dt * agilidad);
     a.x += a.vx * dt;
     a.y = clamp(a.y + a.vy * dt, 50, H - 50);
 

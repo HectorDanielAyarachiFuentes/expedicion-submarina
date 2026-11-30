@@ -210,16 +210,27 @@ export function dibujarAnimales(ctx, ctxData) {
                 dibujarSpriteAnimado(ctx, orcaImg, ORCA_SPRITE_DATA, a, 80, 6, -a.h / 2 - 15, '#ff5c5c', filter);
             }
         } else if (a.tipo === 'whale') {
-            ctx.translate(a.x, a.y + offsetFlotante);
+            const windup = a.tailWindupTimer > 0;
+            const tremorX = windup ? (Math.random() - 0.5) * 6 : 0;
+            const tremorY = windup ? (Math.random() - 0.5) * 6 : 0;
+            ctx.translate(a.x + tremorX, a.y + offsetFlotante + tremorY);
             if (whaleListo && WHALE_SPRITE_DATA) {
-                const filter = a.isEnraged ? 'hue-rotate(-20deg) brightness(1.3) saturate(2)' : null;
+                const filter = a.isEnraged
+                    ? 'hue-rotate(-20deg) brightness(1.3) saturate(2)'
+                    : (windup ? 'brightness(1.3) saturate(1.5)' : null);
                 const barColor = a.isEnraged ? '#ff2222' : '#ff5c5c';
                 dibujarSpriteAnimado(ctx, whaleImg, WHALE_SPRITE_DATA, a, 100, 8, -a.h / 2 - 20, barColor, filter);
             }
         } else if (a.tipo === 'shark') {
-            ctx.translate(a.x, a.y + offsetFlotante);
+            const telegrafia = a.sharkState === 'telegrafia';
+            const tremorX = telegrafia ? (Math.random() - 0.5) * 5 : 0;
+            const tremorY = telegrafia ? (Math.random() - 0.5) * 5 : 0;
+            ctx.translate(a.x + tremorX, a.y + offsetFlotante + tremorY);
             if (sharkListo && SHARK_SPRITE_DATA) {
-                dibujarSpriteAnimado(ctx, sharkImg, SHARK_SPRITE_DATA, a, 70, 5, -a.h / 2 - 15, '#ff5c5c', null);
+                const filter = telegrafia
+                    ? 'brightness(1.35) saturate(1.8)'
+                    : (a.sharkState === 'embestida' ? 'brightness(1.15) saturate(1.3)' : null);
+                dibujarSpriteAnimado(ctx, sharkImg, SHARK_SPRITE_DATA, a, 70, 5, -a.h / 2 - 15, '#ff5c5c', filter);
             }
         } else if (a.tipo === 'mierdei') {
             ctx.translate(a.x, a.y + offsetFlotante);

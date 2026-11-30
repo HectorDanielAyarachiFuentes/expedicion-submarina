@@ -277,9 +277,9 @@ export function dificultadBase() {
     return estadoJuego.tiempoTranscurrido / 150;
 }
 
-export function calcularFuerzasCardumen(pez) { return _calcularFuerzasCardumen(pez, animales); }
-export function calcularFuerzaHuida(pez) { return _calcularFuerzaHuida(pez, jugador, animales, estadoJuego); }
-export function alertarPecesCercanos(pezAsustado) { return _alertarPecesCercanos(pezAsustado, animales); }
+export function calcularFuerzasCardumen(pez) { return _calcularFuerzasCardumen(pez, animales, spatialGrid); }
+export function calcularFuerzaHuida(pez) { return _calcularFuerzaHuida(pez, jugador, animales, estadoJuego, spatialGrid); }
+export function alertarPecesCercanos(pezAsustado) { return _alertarPecesCercanos(pezAsustado, animales, spatialGrid); }
 
 // =================================================================================
 //  3. LIENZOS (CANVAS) Y REFERENCIAS DEL DOM
@@ -837,13 +837,17 @@ function actualizar(dt) {
     const { vx, vy, len } = actualizarMovimientoYCamara(dt);
     actualizarArmasYHabilidades(dt, vx, vy, len);
 
+    const boostVelX = estadoJuego.boostActivo ? (len > 0 ? vx / JUGADOR_VELOCIDAD : 1) * Weapons.WEAPON_CONFIG.boost.fuerza : 0;
+    const boostVelY = estadoJuego.boostActivo ? (len > 0 ? vy / JUGADOR_VELOCIDAD : 0) * Weapons.WEAPON_CONFIG.boost.fuerza : 0;
+
     const configNivel = Levels.CONFIG_NIVELES[estadoJuego.nivel - 1];
     if (configNivel.tipo === 'capture') estadoJuego.valorObjetivoNivel = estadoJuego.rescatados;
     else if (configNivel.tipo === 'survive') estadoJuego.valorObjetivoNivel = Math.min(estadoJuego.valorObjetivoNivel + dt, configNivel.meta);
 
     actualizarCriaturas(dt, {
         animales, jugador, estadoJuego, W, H, S, Levels,
-        proyectilesEnemigos, particulasBurbujas,
+        proyectilesEnemigos, particulasBurbujas, spatialGrid, minas: Weapons.minas,
+        playerVx: vx + boostVelX, playerVy: vy + boostVelY,
         infligirDanoJugador, generarExplosion, generarChorroDeAgua,
         generarBurbujasEmbestidaTiburom, generarGotasSangre, generarBurbujasDeSangre,
         velocidadActual, perderJuego

@@ -1,191 +1,314 @@
 'use strict';
 
 // =================================================================================
-//  SISTEMA DE IA AVANZADA PARA HABITANTES MARINOS (MÓDULO DESACOPLADO)
+//  SISTEMA DE IA AVANZADA PARA HABITANTES MARINOS (MÓDULO DESACOPLADO / ZERO-GC)
 // =================================================================================
 
 // --- Constantes de Cardumen ---
-export const CARDUMEN_RADIO_COHESION = 200;   // Radio para calcular centro del grupo
-export const CARDUMEN_RADIO_SEPARACION = 50;  // Radio mínimo entre peces
-export const CARDUMEN_RADIO_ALINEACION = 150; // Radio para alinear velocidades
-export const CARDUMEN_RADIO_HUIDA = 300;      // Radio de detección de amenazas
-export const CARDUMEN_FUERZA_COHESION = 0.8;  // Fuerza de atracción al centro
-export const CARDUMEN_FUERZA_SEPARACION = 1.5; // Fuerza de repulsión (mayor para evitar solapamiento)
-export const CARDUMEN_FUERZA_ALINEACION = 0.6; // Fuerza de alineación
-export const CARDUMEN_FUERZA_HUIDA = 3.0;     // Fuerza de huida de amenazas
-export const CARDUMEN_VELOCIDAD_MAX = 180;    // Velocidad máxima de un pez en cardumen
+export const CARDUMEN_RADIO_COHESION = 200;
+export const CARDUMEN_RADIO_SEPARACION = 50;
+export const CARDUMEN_RADIO_ALINEACION = 150;
+export const CARDUMEN_RADIO_HUIDA = 300;
+export const CARDUMEN_FUERZA_COHESION = 0.8;
+export const CARDUMEN_FUERZA_SEPARACION = 1.5;
+export const CARDUMEN_FUERZA_ALINEACION = 0.6;
+export const CARDUMEN_FUERZA_HUIDA = 3.0;
+export const CARDUMEN_VELOCIDAD_MAX = 180;
+export const CARDUMEN_BONUS_LUZ = 1.4;
 
 // --- Constantes de Tiburón ---
-export const SHARK_ANGULO_FLANQUEO = Math.PI / 4; // 45 grados de flanqueo
-export const SHARK_RADIO_ACECHO = 400; // Radio para entrar en estado de acecho
+export const SHARK_ANGULO_FLANQUEO = Math.PI / 4;
+export const SHARK_RADIO_ACECHO = 460;
 
 // --- Constantes de Orca ---
-export const ORCA_RADIO_CERCO = 300; // Radio del cerco
+export const ORCA_RADIO_CERCO = 260;
+
+// --- Constantes de Evasión de Entorno y Armas ---
+export const MINA_RADIO_EVASION = 175;
+export const MINA_FUERZA_EVASION = 360;
+export const ARPON_RADIO_EVASION = 240;
+export const ARPON_FUERZA_EVASION = 440;
+
+const RADIO_COHESION_SQ = CARDUMEN_RADIO_COHESION * CARDUMEN_RADIO_COHESION;
+const RADIO_SEPARACION_SQ = CARDUMEN_RADIO_SEPARACION * CARDUMEN_RADIO_SEPARACION;
+const RADIO_ALINEACION_SQ = CARDUMEN_RADIO_ALINEACION * CARDUMEN_RADIO_ALINEACION;
+const RADIO_ALERTA = 250;
+const RADIO_ALERTA_SQ = RADIO_ALERTA * RADIO_ALERTA;
+const MINA_RADIO_EVASION_SQ = MINA_RADIO_EVASION * MINA_RADIO_EVASION;
+
+// Buffers reutilizables para evitar asignaciones de objetos por frame (GC Zero Allocation)
+const _queryBox = { x: 0, y: 0, w: 0, h: 0 };
+const _cardumenOut = { fx: 0, fy: 0 };
+const _huidaOut = { fx: 0, fy: 0 };
+const _entornoOut = { fx: 0, fy: 0 };
+const _cercoOut = { x: 0, y: 0 };
+
+function esPezPacifico(tipo) {
+    return tipo === 'normal' || tipo === 'rojo' || tipo === 'dorado';
+}
+
+function obtenerVecinos(x, y, radio, listaFallback, spatialGrid) {
+    if (spatialGrid && typeof spatialGrid.retrieve === 'function') {
+        _queryBox.x = x;
+        _queryBox.y = y;
+        _queryBox.w = radio * 2;
+        _queryBox.h = radio * 2;
+        return spatialGrid.retrieve(_queryBox);
+    }
+    return listaFallback;
+}
 
 /**
- * Calcula las fuerzas de cardumen para un pez (cohesión, separación, alineación).
- * @param {object} pez - El pez actual.
- * @param {Array} animales - Lista de animales activos.
- * @returns {{fx: number, fy: number}} - Las fuerzas a aplicar.
+ * Calcula las fuerzas de cardumen (cohesión, separación, alineación) reutilizando SpatialGrid.
  */
-export function calcularFuerzasCardumen(pez, animales) {
-    if (!Array.isArray(animales)) return { fx: 0, fy: 0 };
+export function calcularFuerzasCardumen(pez, animales, spatialGrid = null) {
+    _cardumenOut.fx = 0;
+    _cardumenOut.fy = 0;
+    if (!pez || (!Array.isArray(animales) && !spatialGrid)) return _cardumenOut;
+
+    const vecinos = obtenerVecinos(pez.x, pez.y, CARDUMEN_RADIO_COHESION, animales, spatialGrid);
+    if (!Array.isArray(vecinos)) return _cardumenOut;
 
     let cohesionX = 0, cohesionY = 0, cohesionCount = 0;
     let separacionX = 0, separacionY = 0;
     let alineacionVx = 0, alineacionVy = 0, alineacionCount = 0;
 
-    for (const otro of animales) {
-        if (otro === pez) continue;
-        // Solo considerar peces normales del cardumen
-        if (!['normal', 'rojo', 'aggressive'].includes(otro.tipo)) continue;
+    const esAgresivo = pez.tipo === 'aggressive';
+    const len = vecinos.length;
+
+    for (let i = 0; i < len; i++) {
+        const otro = vecinos[i];
+        if (!otro || otro === pez) continue;
+
+        if (esAgresivo) {
+            if (otro.tipo !== 'aggressive') continue;
+        } else if (!esPezPacifico(otro.tipo)) {
+            continue;
+        }
 
         const dx = otro.x - pez.x;
         const dy = otro.y - pez.y;
-        const dist = Math.hypot(dx, dy);
+        const distSq = dx * dx + dy * dy;
+        if (distSq < 1 || distSq > RADIO_COHESION_SQ) continue;
 
-        if (dist < 1) continue; // Evitar división por cero
+        const dist = Math.sqrt(distSq);
 
-        // Cohesión: atraer hacia el centro del grupo
-        if (dist < CARDUMEN_RADIO_COHESION) {
-            cohesionX += otro.x;
-            cohesionY += otro.y;
-            cohesionCount++;
-        }
+        cohesionX += otro.x;
+        cohesionY += otro.y;
+        cohesionCount++;
 
-        // Separación: repeler si está muy cerca
-        if (dist < CARDUMEN_RADIO_SEPARACION) {
+        if (distSq < RADIO_SEPARACION_SQ) {
             const fuerza = (CARDUMEN_RADIO_SEPARACION - dist) / CARDUMEN_RADIO_SEPARACION;
             separacionX -= (dx / dist) * fuerza;
             separacionY -= (dy / dist) * fuerza;
         }
 
-        // Alineación: igualar velocidad con vecinos
-        if (dist < CARDUMEN_RADIO_ALINEACION) {
+        if (distSq < RADIO_ALINEACION_SQ) {
             alineacionVx += otro.vx || 0;
             alineacionVy += otro.vy || 0;
             alineacionCount++;
         }
     }
 
-    let fx = 0, fy = 0;
-
-    // Aplicar cohesión
     if (cohesionCount > 0) {
         const centroX = cohesionX / cohesionCount;
         const centroY = cohesionY / cohesionCount;
-        fx += (centroX - pez.x) * CARDUMEN_FUERZA_COHESION * 0.01;
-        fy += (centroY - pez.y) * CARDUMEN_FUERZA_COHESION * 0.01;
+        _cardumenOut.fx += (centroX - pez.x) * CARDUMEN_FUERZA_COHESION * 0.01;
+        _cardumenOut.fy += (centroY - pez.y) * CARDUMEN_FUERZA_COHESION * 0.01;
     }
 
-    // Aplicar separación
-    fx += separacionX * CARDUMEN_FUERZA_SEPARACION * 50;
-    fy += separacionY * CARDUMEN_FUERZA_SEPARACION * 50;
+    _cardumenOut.fx += separacionX * CARDUMEN_FUERZA_SEPARACION * 50;
+    _cardumenOut.fy += separacionY * CARDUMEN_FUERZA_SEPARACION * 50;
 
-    // Aplicar alineación
     if (alineacionCount > 0) {
         const avgVx = alineacionVx / alineacionCount;
         const avgVy = alineacionVy / alineacionCount;
-        fx += (avgVx - (pez.vx || 0)) * CARDUMEN_FUERZA_ALINEACION * 0.1;
-        fy += (avgVy - (pez.vy || 0)) * CARDUMEN_FUERZA_ALINEACION * 0.1;
+        _cardumenOut.fx += (avgVx - (pez.vx || 0)) * CARDUMEN_FUERZA_ALINEACION * 0.1;
+        _cardumenOut.fy += (avgVy - (pez.vy || 0)) * CARDUMEN_FUERZA_ALINEACION * 0.1;
     }
 
-    return { fx, fy };
+    return _cardumenOut;
 }
 
 /**
- * Calcula la fuerza de huida de amenazas (jugador, tiburones, orcas).
- * @param {object} pez - El pez actual.
- * @param {object} jugador - El submarino jugador.
- * @param {Array} animales - Lista de animales en el entorno.
- * @param {object} estadoJuego - Estado global de la partida.
- * @returns {{fx: number, fy: number}} - La fuerza de huida.
+ * Calcula la fuerza de huida de amenazas (jugador con bonus por faro encendido, depredadores y ballenas furiosas).
  */
-export function calcularFuerzaHuida(pez, jugador, animales, estadoJuego) {
-    let fx = 0, fy = 0;
+export function calcularFuerzaHuida(pez, jugador, animales, estadoJuego, spatialGrid = null) {
+    _huidaOut.fx = 0;
+    _huidaOut.fy = 0;
+    if (!pez) return _huidaOut;
 
-    // Huir del jugador
+    const factorLuz = (estadoJuego && estadoJuego.luzVisible) ? CARDUMEN_BONUS_LUZ : 1.0;
+    const radioJugador = CARDUMEN_RADIO_HUIDA * factorLuz;
+    const radioJugadorSq = radioJugador * radioJugador;
+
     if (jugador && estadoJuego && estadoJuego.enEjecucion) {
         const dx = pez.x - jugador.x;
         const dy = pez.y - jugador.y;
-        const dist = Math.hypot(dx, dy);
+        const distSq = dx * dx + dy * dy;
 
-        if (dist < CARDUMEN_RADIO_HUIDA && dist > 1) {
-            const fuerza = (CARDUMEN_RADIO_HUIDA - dist) / CARDUMEN_RADIO_HUIDA;
-            fx += (dx / dist) * fuerza * CARDUMEN_FUERZA_HUIDA * 100;
-            fy += (dy / dist) * fuerza * CARDUMEN_FUERZA_HUIDA * 100;
+        if (distSq < radioJugadorSq && distSq > 1) {
+            const dist = Math.sqrt(distSq);
+            const fuerza = (radioJugador - dist) / radioJugador;
+            _huidaOut.fx += (dx / dist) * fuerza * CARDUMEN_FUERZA_HUIDA * 105;
+            _huidaOut.fy += (dy / dist) * fuerza * CARDUMEN_FUERZA_HUIDA * 105;
         }
     }
 
-    // Huir de depredadores (tiburones, orcas)
-    if (Array.isArray(animales)) {
-        for (const depredador of animales) {
-            if (!['shark', 'orca'].includes(depredador.tipo)) continue;
+    const radioMaxDepredador = CARDUMEN_RADIO_HUIDA * 1.6;
+    const vecinos = obtenerVecinos(pez.x, pez.y, radioMaxDepredador, animales, spatialGrid);
+    if (Array.isArray(vecinos)) {
+        const len = vecinos.length;
+        for (let i = 0; i < len; i++) {
+            const depredador = vecinos[i];
+            if (!depredador) continue;
+
+            const esDepredador =
+                depredador.tipo === 'shark' ||
+                depredador.tipo === 'orca' ||
+                (depredador.tipo === 'whale' && (depredador.isEnraged || depredador.isProtecting));
+            if (!esDepredador) continue;
 
             const dx = pez.x - depredador.x;
             const dy = pez.y - depredador.y;
-            const dist = Math.hypot(dx, dy);
+            let radioAmenaza = CARDUMEN_RADIO_HUIDA;
+            if (depredador.tipo === 'orca') radioAmenaza = CARDUMEN_RADIO_HUIDA * 1.5;
+            else if (depredador.tipo === 'shark' && depredador.isHunting) radioAmenaza = CARDUMEN_RADIO_HUIDA * 1.35;
 
-            // Los depredadores tienen un radio de amenaza mayor
-            const radioAmenaza = depredador.tipo === 'orca' ? CARDUMEN_RADIO_HUIDA * 1.5 : CARDUMEN_RADIO_HUIDA;
-
-            if (dist < radioAmenaza && dist > 1) {
+            const distSq = dx * dx + dy * dy;
+            if (distSq < radioAmenaza * radioAmenaza && distSq > 1) {
+                const dist = Math.sqrt(distSq);
                 const fuerza = (radioAmenaza - dist) / radioAmenaza;
-                fx += (dx / dist) * fuerza * CARDUMEN_FUERZA_HUIDA * 120;
-                fy += (dy / dist) * fuerza * CARDUMEN_FUERZA_HUIDA * 120;
+                _huidaOut.fx += (dx / dist) * fuerza * CARDUMEN_FUERZA_HUIDA * 125;
+                _huidaOut.fy += (dy / dist) * fuerza * CARDUMEN_FUERZA_HUIDA * 125;
             }
         }
     }
 
-    return { fx, fy };
+    return _huidaOut;
 }
 
 /**
- * Alerta a peces cercanos cuando uno detecta peligro.
- * @param {object} pezAsustado - El pez que detectó el peligro.
- * @param {Array} animales - Lista de animales en el entorno.
+ * Calcula fuerzas reactivas del entorno: evasión de minas, esquive del arpón en vuelo y curiosidad abisal por el faro.
  */
-export function alertarPecesCercanos(pezAsustado, animales) {
-    if (!Array.isArray(animales)) return;
-    const RADIO_ALERTA = 250;
+export function calcularFuerzaEvasionEntorno(criatura, jugador, minas, estadoJuego, soloMinas = false) {
+    _entornoOut.fx = 0;
+    _entornoOut.fy = 0;
+    if (!criatura) return _entornoOut;
 
-    for (const otro of animales) {
-        if (otro === pezAsustado) continue;
-        if (!['normal', 'rojo', 'aggressive'].includes(otro.tipo)) continue;
+    if (Array.isArray(minas)) {
+        for (let i = 0; i < minas.length; i++) {
+            const m = minas[i];
+            if (!m) continue;
+            const dx = criatura.x - m.x;
+            const dy = criatura.y - m.y;
+            const distSq = dx * dx + dy * dy;
+            if (distSq < MINA_RADIO_EVASION_SQ && distSq > 1) {
+                const dist = Math.sqrt(distSq);
+                const fuerza = (MINA_RADIO_EVASION - dist) / MINA_RADIO_EVASION;
+                _entornoOut.fx += (dx / dist) * fuerza * MINA_FUERZA_EVASION;
+                _entornoOut.fy += (dy / dist) * fuerza * MINA_FUERZA_EVASION;
+            }
+        }
+    }
 
-        const dist = Math.hypot(otro.x - pezAsustado.x, otro.y - pezAsustado.y);
-        if (dist < RADIO_ALERTA) {
+    if (soloMinas || !jugador || !estadoJuego || !estadoJuego.enEjecucion) {
+        return _entornoOut;
+    }
+
+    // Evasión táctica del arpón en vuelo para especies ágiles (rojo y dorado)
+    const g = jugador.garra;
+    if (g && g.fase === 'ida' && (criatura.tipo === 'rojo' || criatura.tipo === 'dorado')) {
+        const relX = criatura.x - g.x;
+        const relY = criatura.y - g.y;
+        const proyeccion = relX * g.dx + relY * g.dy;
+        if (proyeccion > -20 && proyeccion < ARPON_RADIO_EVASION) {
+            const perpX = -g.dy;
+            const perpY = g.dx;
+            const distPerp = relX * perpX + relY * perpY;
+            const radioCorredor = (criatura.r || 40) + 55;
+            if (Math.abs(distPerp) < radioCorredor) {
+                const sentido = distPerp >= 0 ? 1 : -1;
+                const urgencia = 1 - Math.max(0, proyeccion) / ARPON_RADIO_EVASION;
+                const multEspecie = criatura.tipo === 'dorado' ? 1.25 : 1.0;
+                _entornoOut.fx += perpX * sentido * urgencia * ARPON_FUERZA_EVASION * multEspecie;
+                _entornoOut.fy += perpY * sentido * urgencia * ARPON_FUERZA_EVASION * multEspecie;
+            }
+        }
+    }
+
+    // Curiosidad sutil en zonas profundas si el faro está encendido a media-larga distancia (sin amenaza cercana)
+    if (
+        estadoJuego.luzVisible &&
+        estadoJuego.nivel >= 2 &&
+        esPezPacifico(criatura.tipo) &&
+        !criatura.alertado &&
+        (criatura.semillaFase || 0) < 1.35
+    ) {
+        const dx = jugador.x - criatura.x;
+        const dy = jugador.y - criatura.y;
+        const distSq = dx * dx + dy * dy;
+        const minCurSq = 340 * 340;
+        const maxCurSq = 560 * 560;
+        if (distSq > minCurSq && distSq < maxCurSq) {
+            const dist = Math.sqrt(distSq);
+            _entornoOut.fx += (dx / dist) * 55;
+            _entornoOut.fy += (dy / dist) * 55;
+        }
+    }
+
+    return _entornoOut;
+}
+
+/**
+ * Alerta a peces cercanos usando SpatialGrid cuando uno detecta peligro.
+ */
+export function alertarPecesCercanos(pezAsustado, animales, spatialGrid = null) {
+    if (!pezAsustado || (!Array.isArray(animales) && !spatialGrid)) return;
+
+    const vecinos = obtenerVecinos(pezAsustado.x, pezAsustado.y, RADIO_ALERTA, animales, spatialGrid);
+    if (!Array.isArray(vecinos)) return;
+
+    const len = vecinos.length;
+    for (let i = 0; i < len; i++) {
+        const otro = vecinos[i];
+        if (!otro || otro === pezAsustado) continue;
+        if (!esPezPacifico(otro.tipo)) continue;
+
+        const dx = otro.x - pezAsustado.x;
+        const dy = otro.y - pezAsustado.y;
+        if (dx * dx + dy * dy < RADIO_ALERTA_SQ) {
             otro.alertado = true;
-            otro.alertaTimer = 2.0; // Alerta activa por 2 segundos
+            otro.alertaTimer = 2.0;
         }
     }
 }
 
 /**
  * Calcula el ángulo de flanqueo para tiburones seguidores.
- * @param {number} index - Índice del tiburón en la manada.
- * @param {number} baseAngle - Ángulo base hacia el objetivo.
- * @returns {number} - Ángulo ajustado para flanqueo.
  */
 export function calcularAnguloFlanqueoTiburon(index, baseAngle) {
-    // Los tiburones pares flanquean por arriba, los impares por abajo
     const offset = (index % 2 === 0 ? 1 : -1) * SHARK_ANGULO_FLANQUEO * (Math.floor(index / 2) + 1) * 0.5;
     return baseAngle + offset;
 }
 
 /**
- * Calcula la posición de cerco para una orca en la manada.
- * @param {object} orca - La orca.
- * @param {object} objetivo - El objetivo del cerco.
- * @param {number} indexEnManada - Posición de la orca en la manada.
- * @param {number} tamanoManada - Tamaño total de la manada.
- * @returns {{x: number, y: number}} - Posición objetivo del cerco.
+ * Calcula la posición de cerco dinámico para una orca en la manada (escribiendo en `out` si se provee).
  */
-export function calcularPosicionCercoOrca(orca, objetivo, indexEnManada, tamanoManada) {
-    // Distribuir las orcas en un círculo alrededor del objetivo
-    const angulo = (Math.PI * 2 / tamanoManada) * indexEnManada;
-    return {
-        x: objetivo.x + Math.cos(angulo) * ORCA_RADIO_CERCO,
-        y: objetivo.y + Math.sin(angulo) * ORCA_RADIO_CERCO
-    };
+export function calcularPosicionCercoOrca(
+    orca,
+    objetivo,
+    indexEnManada,
+    tamanoManada,
+    tiempo = 0,
+    radio = ORCA_RADIO_CERCO,
+    out = null
+) {
+    const destino = out || _cercoOut;
+    const cantidad = Math.max(1, tamanoManada || 1);
+    const faseRotacion = tiempo * 0.55;
+    const angulo = (Math.PI * 2 / cantidad) * indexEnManada + faseRotacion;
+    destino.x = objetivo.x + Math.cos(angulo) * radio;
+    destino.y = objetivo.y + Math.sin(angulo) * radio;
+    return out ? destino : { x: destino.x, y: destino.y };
 }

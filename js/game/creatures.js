@@ -68,10 +68,20 @@ export function actualizarCriaturas(dt, ctxData) {
         const a = animales[i];
         if (!a) continue;
 
+        if (a.hp !== undefined && a.hp <= 0) {
+            animales.splice(i, 1);
+            continue;
+        }
+
         if (a.laserHitTimer > 0) a.laserHitTimer -= dt;
 
         const handler = CREATURE_HANDLERS[a.tipo] || actualizarCardumen;
         handler(a, dt, ctxData);
+
+        if (a.hp !== undefined && a.hp <= 0) {
+            animales.splice(i, 1);
+            continue;
+        }
 
         if (!a.capturado && Math.hypot(jugador.x - a.x, jugador.y - a.y) < jugador.r + a.r * 0.5) {
             procesarColisionJugador(a, ctxData);
