@@ -6,6 +6,25 @@ import { estadoJuego, jugador, W, H, ctx, S, clamp, perderJuego, generarExplosio
 
 // --- ESTADO DEL NIVEL 9 ---
 let levelState = {};
+let _whiteWhaleSheet = null;
+let _whiteWhaleSrc = null;
+
+function getWhiteWhaleSheet(img) {
+    if (!img || !img.width || !img.height) return img;
+    if (_whiteWhaleSheet && _whiteWhaleSrc === img) return _whiteWhaleSheet;
+    if (typeof document === 'undefined' || typeof document.createElement !== 'function') return img;
+
+    const c = document.createElement('canvas');
+    c.width = img.width;
+    c.height = img.height;
+    const wCtx = c.getContext('2d');
+    if (!wCtx) return img;
+    wCtx.filter = 'grayscale(1) brightness(1.8) contrast(1.2)';
+    wCtx.drawImage(img, 0, 0);
+    _whiteWhaleSheet = c;
+    _whiteWhaleSrc = img;
+    return c;
+}
 
 // --- EFECTO DE DERROTA ÉPICO (SVG Paths) ---
 const WHALE_PIECES_PATHS = [
@@ -299,15 +318,10 @@ export function draw() {
     }
 
     const offsetFlotante = Math.sin(levelState.tiempoDeJuego * 0.8) * 15;
-    
+    const bossSheet = getWhiteWhaleSheet(whaleImg);
+
     ctx.save();
     ctx.translate(jefe.x, jefe.y + offsetFlotante);
-    
-    let filter = 'grayscale(1) brightness(1.8) contrast(1.2)';
-    if (jefe.timerGolpe > 0) {
-        filter += ' brightness(3)';
-    }
-    ctx.filter = filter;
 
     const frameData = WHALE_SPRITE_DATA.frames[jefe.frame];
     if (frameData) {
@@ -316,7 +330,12 @@ export function draw() {
         const dHeight = jefe.w / aspectRatio;
         ctx.imageSmoothingEnabled = false;
         if (jefe.vx > 0) ctx.scale(-1, 1);
-        ctx.drawImage(whaleImg, sx, sy, sWidth, sHeight, -jefe.w / 2, -dHeight / 2, jefe.w, dHeight);
+        ctx.drawImage(bossSheet, sx, sy, sWidth, sHeight, -jefe.w / 2, -dHeight / 2, jefe.w, dHeight);
+        if (jefe.timerGolpe > 0) {
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.globalAlpha = 0.7;
+            ctx.drawImage(bossSheet, sx, sy, sWidth, sHeight, -jefe.w / 2, -dHeight / 2, jefe.w, dHeight);
+        }
     }
     ctx.restore();
 }

@@ -98,6 +98,11 @@
     margin-left: 4px;
 }
 
+.weapon-status {
+    display: inline-block;
+    will-change: transform, opacity;
+}
+
 .weapon-status.reloading {
     color: var(--accent-red);
 }
@@ -110,17 +115,34 @@
     0% {
         transform: scale(1);
         opacity: 1;
-        color: var(--text-light);
     }
     50% {
-        transform: scale(1.2);
-        opacity: .5;
-        color: var(--accent-yellow);
+        transform: scale(1.18);
+        opacity: 0.65;
     }
     100% {
         transform: scale(1);
         opacity: 1;
     }
+}
+
+#perf-monitor {
+    display: none;
+    position: fixed;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 9;
+    pointer-events: none;
+    padding: 4px 10px;
+    border-radius: 6px;
+    background: rgba(6, 19, 31, 0.82);
+    border: 1px solid rgba(0, 229, 255, 0.45);
+    color: #a5f3fc;
+    font-family: monospace;
+    font-size: 12px;
+    letter-spacing: 0.3px;
+    white-space: nowrap;
 }
 
 .progress-bar-container {

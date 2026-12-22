@@ -223,6 +223,12 @@ export function inicializarEventosInput() {
     window.addEventListener('keydown', function (e) {
         teclas[e.key] = true;
         if (e.code === 'Space') e.preventDefault();
+        if (e.key === 'F9') {
+            e.preventDefault();
+            const current = getContext();
+            if (typeof current.alternarMonitorRendimiento === 'function') current.alternarMonitorRendimiento();
+            return;
+        }
         if (e.key === 'Escape') {
             e.preventDefault();
             const current = getContext();

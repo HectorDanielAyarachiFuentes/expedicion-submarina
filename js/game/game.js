@@ -80,6 +80,7 @@ import { actualizarCriaturas } from './creatures.js';
 import {
     dibujarPiloto,
     inicializarCanvasOffscreen,
+    warmupRenderer,
     dibujarSpriteConTinte,
     iniciarPolvoMarino as _iniciarPolvoMarino,
     actualizarPolvoMarino as _actualizarPolvoMarino,
@@ -87,10 +88,12 @@ import {
     dibujarCasquillos as _dibujarCasquillos,
     dibujarFondoParallax as _dibujarFondoParallax,
     dibujarMascaraLuz as _dibujarMascaraLuz,
+    warmupWorldRenderer,
     dibujarAnimales,
     dibujarJugadorSubmarino,
     dibujarEscombrosMundo
 } from './renderer.js';
+import { warmupSonar } from './sonar.js';
 import { clamp, lerp, cargarImagen, cargarJson } from './utils.js';
 import { S, THEME_SONG, GAME_PLAYLIST } from './audio.js';
 import {
@@ -353,6 +356,31 @@ const levelSelectorContainer = document.getElementById('level-selector-container
 const backToMainBtn = document.getElementById('backToMainBtn');
 const infoAnimCanvas = document.getElementById('infoAnimCanvas');
 const infoAnimCtx = infoAnimCanvas ? infoAnimCanvas.getContext('2d') : null;
+const perfMonitorEl = document.getElementById('perf-monitor');
+
+const perfTelemetry = {
+    enabled: false,
+    frames: 0,
+    accumRafMs: 0,
+    accumWorkMs: 0,
+    maxWorkMs: 0,
+    spikes: 0,
+    lastUiTime: 0
+};
+
+export function alternarMonitorRendimiento() {
+    perfTelemetry.enabled = !perfTelemetry.enabled;
+    perfTelemetry.frames = 0;
+    perfTelemetry.accumRafMs = 0;
+    perfTelemetry.accumWorkMs = 0;
+    perfTelemetry.maxWorkMs = 0;
+    perfTelemetry.spikes = 0;
+    perfTelemetry.lastUiTime = 0;
+    if (perfMonitorEl) {
+        perfMonitorEl.style.display = perfTelemetry.enabled ? 'block' : 'none';
+        if (perfTelemetry.enabled) perfMonitorEl.textContent = 'FPS: -- | Frame: -- ms';
+    }
+}
 
 // =================================================================================
 //  4. ESTADO PRINCIPAL, PERSISTENCIA Y RECURSOS DE PARALAJE
@@ -684,11 +712,10 @@ function actualizarArmasYHabilidades(dt, vx, vy, len) {
         const nextIndex = (Weapons.WEAPON_ORDER.indexOf(estadoJuego.armaActual) + 1) % Weapons.WEAPON_ORDER.length;
         estadoJuego.armaActual = Weapons.WEAPON_ORDER[nextIndex];
         teclas['c'] = teclas['C'] = false;
-        S.reproducir('reload');
-        estadoJuego.armaCambiandoTimer = 0.3;
     }
 
     if (estadoJuego.armaActual !== prevWeapon) {
+        estadoJuego.armaCambiandoTimer = 0.3;
         const gatlingState = estadoJuego.gatlingState;
         if (prevWeapon === 'gatling' && (gatlingState.isDeployed || gatlingState.isDeploying)) {
             gatlingState.isRetracting = true;
@@ -697,13 +724,12 @@ function actualizarArmasYHabilidades(dt, vx, vy, len) {
             gatlingState.isFiring = false;
             S.detener('gatling_spinup');
             S.detener('gatling_fire');
-            S.reproducir('reload');
         }
         if (estadoJuego.armaActual === 'gatling' && !gatlingState.isDeployed && !gatlingState.isDeploying) {
             gatlingState.isDeploying = true;
             gatlingState.isRetracting = false;
-            S.reproducir('reload');
         }
+        S.reproducir('reload');
     }
 
     const eraShieldActivo = estadoJuego.shieldActivo;
@@ -778,11 +804,11 @@ function actualizarProyectilesYRestos(dt) {
         if (Math.hypot(jugador.x - p.x, jugador.y - p.y) < jugador.r + p.r) {
             infligirDanoJugador(1, 'choque_ligero');
             generarExplosion(p.x, p.y, p.color);
-            proyectilesEnemigos.splice(i, 1);
+            fastRemove(proyectilesEnemigos, i);
             continue;
         }
         if ((p.vida && p.vida <= 0) || p.y < -p.r || p.y > H + p.r || p.x < estadoJuego.cameraX - p.r || p.x > estadoJuego.cameraX + W + p.r) {
-            proyectilesEnemigos.splice(i, 1);
+            fastRemove(proyectilesEnemigos, i);
         }
     }
 
@@ -791,7 +817,7 @@ function actualizarProyectilesYRestos(dt) {
         ink.x += ink.vx * dt;
         if (ink.x < 0) {
             generarNubeDeTinta(ink.x + Math.random() * 100, ink.y, 80);
-            estadoJuego.proyectilesTinta.splice(i, 1);
+            fastRemove(estadoJuego.proyectilesTinta, i);
         }
     }
 
@@ -819,7 +845,7 @@ function actualizarProyectilesYRestos(dt) {
                 color: Math.random() < 0.5 ? '#b22222' : '#8b0000'
             });
         }
-        if (d.vida <= 0 || d.y > H + 50) whaleDebris.splice(i, 1);
+        if (d.vida <= 0 || d.y > H + 50) fastRemove(whaleDebris, i);
     }
 }
 
@@ -903,7 +929,7 @@ function actualizarPolvoMarino(dt) { _actualizarPolvoMarino(particulasPolvoMarin
 function dibujarCasquillos() { _dibujarCasquillos(ctx, particulasCasquillos); }
 
 function dibujarMascaraLuz() {
-    _dibujarMascaraLuz({ estadoJuego, fx, jugador, W, H, spriteAlto, robotEscala, particulasPolvoMarino });
+    _dibujarMascaraLuz({ estadoJuego, fx, jugador, W, H, spriteAlto, robotEscala, particulasPolvoMarino, fxScale: 0.5 });
 }
 
 export function actualizarHTMLHUD() {
@@ -1180,9 +1206,13 @@ function autoSize() {
     const MAX_LOGICAL_WIDTH = 1920;
     const scale = innerWidth > MAX_LOGICAL_WIDTH ? MAX_LOGICAL_WIDTH / innerWidth : 1;
     const v = { w: Math.round(innerWidth * scale), h: Math.round(innerHeight * scale) };
-    [bgCanvas, cvs, fxCanvas, sonarCanvas, hudCanvas].forEach(c => {
+    [bgCanvas, cvs, sonarCanvas, hudCanvas].forEach(c => {
         if (c) { c.width = v.w; c.height = v.h; }
     });
+    if (fxCanvas) {
+        fxCanvas.width = Math.max(1, Math.round(v.w * 0.5));
+        fxCanvas.height = Math.max(1, Math.round(v.h * 0.5));
+    }
     W = v.w;
     H = v.h;
     calcularCarriles();
@@ -1191,6 +1221,8 @@ function autoSize() {
 
 let ultimo = 0;
 export function gameLoop(t) {
+    const rafDeltaMs = ultimo > 0 ? (t - ultimo) : 16.67;
+    const perfStart = perfTelemetry.enabled && typeof performance !== 'undefined' ? performance.now() : 0;
     const dt = Math.min(0.033, (t - ultimo) / 1000 || 0);
     ultimo = t;
     actualizarGamepad();
@@ -1246,6 +1278,27 @@ export function gameLoop(t) {
         console.error("Error en el bucle principal del juego:", e);
     }
 
+    if (perfTelemetry.enabled && typeof performance !== 'undefined') {
+        const workMs = performance.now() - perfStart;
+        perfTelemetry.frames++;
+        perfTelemetry.accumRafMs += rafDeltaMs;
+        perfTelemetry.accumWorkMs += workMs;
+        if (workMs > perfTelemetry.maxWorkMs) perfTelemetry.maxWorkMs = workMs;
+        if (rafDeltaMs > 24 || workMs > 16.7) perfTelemetry.spikes++;
+
+        if (t - perfTelemetry.lastUiTime >= 250 && perfMonitorEl) {
+            const avgRaf = perfTelemetry.accumRafMs / perfTelemetry.frames;
+            const avgWork = perfTelemetry.accumWorkMs / perfTelemetry.frames;
+            const fps = avgRaf > 0 ? Math.round(1000 / avgRaf) : 60;
+            perfMonitorEl.textContent = `FPS: ${fps} | CPU: ${avgWork.toFixed(1)}ms (Max: ${perfTelemetry.maxWorkMs.toFixed(1)}ms) | Picos: ${perfTelemetry.spikes}`;
+            perfTelemetry.frames = 0;
+            perfTelemetry.accumRafMs = 0;
+            perfTelemetry.accumWorkMs = 0;
+            perfTelemetry.maxWorkMs = 0;
+            perfTelemetry.lastUiTime = t;
+        }
+    }
+
     requestAnimationFrame(gameLoop);
 }
 
@@ -1256,7 +1309,7 @@ export function init() {
         W, H, estadoJuego, jugador, Levels,
         iniciarJuego, abrirMenuPrincipal, lanzarTorpedo, disparar,
         autoSize, actualizarIconos: () => _actualizarIconos(muteBtn, S),
-        alternarPantallaCompleta, mostrarVistaMenuPrincipal,
+        alternarPantallaCompleta, alternarMonitorRendimiento, mostrarVistaMenuPrincipal,
         poblarSelectorDeNiveles, actualizarSeleccionNivelVisual,
         modoSuperposicion,
         elementosUI: {
@@ -1274,6 +1327,10 @@ export function init() {
     autoSize();
     S.init();
     inicializarCanvasOffscreen();
+    warmupRenderer(ctx);
+    warmupWorldRenderer();
+    warmupSonar();
+    Weapons.warmupWeaponRenderer(ctx);
     _actualizarIconos(muteBtn, S);
     reiniciar();
     mostrarVistaMenuPrincipal(false);
@@ -1282,6 +1339,13 @@ export function init() {
         if (!img) return;
         propellerImg = img;
         propellerReady = true;
+        if (typeof img.decode === 'function') img.decode().catch(() => { });
+        if (ctx && typeof ctx.drawImage === 'function') {
+            ctx.save();
+            ctx.globalAlpha = 0.001;
+            ctx.drawImage(img, -10, -10, 1, 1);
+            ctx.restore();
+        }
     });
 
     Weapons.loadWeaponAssets(cargarImagen, ctx);

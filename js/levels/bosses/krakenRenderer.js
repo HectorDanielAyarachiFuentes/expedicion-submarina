@@ -167,20 +167,23 @@ function dibujarAtaqueSmash(ctx, jefe, W, time) {
             : `rgba(200, 50, 255, ${intensity * 0.3})`;
         ctx.fillRect(0, y - glowWidth / 2, W, glowWidth);
 
-        ctx.shadowBlur = 10 + intensity * 10;
-        ctx.shadowColor = jefe.enraged ? '#ff0000' : '#d000ff';
-        ctx.fillStyle = '#fff';
         const coreWidth = (4 + chargeRatio * 6) + Math.random() * 2;
-        ctx.fillRect(0, y - coreWidth / 2 + (Math.random() - 0.5) * shake, W, coreWidth);
+        const offsetCore = (Math.random() - 0.5) * shake;
+        ctx.fillStyle = jefe.enraged ? 'rgba(255, 0, 0, 0.35)' : 'rgba(208, 0, 255, 0.35)';
+        ctx.fillRect(0, y - coreWidth * 1.4 + offsetCore, W, coreWidth * 2.8);
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, y - coreWidth / 2 + offsetCore, W, coreWidth);
 
-        ctx.strokeStyle = jefe.enraged ? '#ff9999' : '#e0b0ff';
-        ctx.lineWidth = 2;
-        ctx.shadowBlur = 5;
         ctx.beginPath();
         ctx.moveTo(0, y);
         for (let x = 0; x < W; x += 15) {
             ctx.lineTo(x, y + (Math.random() - 0.5) * 30 * intensity);
         }
+        ctx.strokeStyle = jefe.enraged ? 'rgba(255, 60, 60, 0.35)' : 'rgba(208, 0, 255, 0.35)';
+        ctx.lineWidth = 6;
+        ctx.stroke();
+        ctx.strokeStyle = jefe.enraged ? '#ff9999' : '#e0b0ff';
+        ctx.lineWidth = 2;
         ctx.stroke();
 
         ctx.fillStyle = jefe.enraged ? '#ffcc00' : '#88ffff';
@@ -198,17 +201,17 @@ function dibujarAtaqueSmash(ctx, jefe, W, time) {
 
     const tentaculoX = W - jefe.datosAtaque.progreso * (W + 200);
     ctx.save();
-    ctx.shadowColor = jefe.enraged ? '#ff0000' : '#881337';
-    ctx.shadowBlur = 20;
-    ctx.fillStyle = jefe.enraged ? '#991b1b' : '#be123c';
-    ctx.strokeStyle = jefe.enraged ? '#7f1d1d' : '#881337';
-    ctx.lineWidth = 10;
-
     ctx.beginPath();
     ctx.moveTo(tentaculoX + 400, jefe.datosAtaque.y - 45);
     const midX = tentaculoX + 200;
     ctx.quadraticCurveTo(midX, jefe.datosAtaque.y - 10, tentaculoX, jefe.datosAtaque.y);
     ctx.quadraticCurveTo(midX, jefe.datosAtaque.y + 10, tentaculoX + 400, jefe.datosAtaque.y + 45);
+    ctx.strokeStyle = jefe.enraged ? 'rgba(255, 0, 0, 0.25)' : 'rgba(136, 19, 55, 0.3)';
+    ctx.lineWidth = 22;
+    ctx.stroke();
+    ctx.fillStyle = jefe.enraged ? '#991b1b' : '#be123c';
+    ctx.strokeStyle = jefe.enraged ? '#7f1d1d' : '#881337';
+    ctx.lineWidth = 10;
     ctx.fill();
     ctx.stroke();
     ctx.restore();
@@ -230,12 +233,19 @@ export function dibujarKraken(ctx, jefe, jugador, W, time, clamp) {
         ctx.translate(jefe.x + (jefe.shakeX || 0), jefe.y + (jefe.shakeY || 0));
         ctx.scale(escala, escala);
 
-        const flickerFreq = 10 + progreso * 30;
-        ctx.filter = Math.sin(time * flickerFreq) > 0
-            ? 'brightness(3) saturate(0)'
-            : 'brightness(1.5) hue-rotate(180deg)';
-
         dibujarCuerpoKraken(ctx, jefe, jugador, time, clamp, true);
+
+        const flickerFreq = 10 + progreso * 30;
+        if (Math.sin(time * flickerFreq) > 0) {
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.globalAlpha = Math.max(0, alpha * 0.65);
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.ellipse(0, 0, jefe.w / 2, jefe.h / 2, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
         ctx.restore();
         return;
     }
@@ -243,11 +253,17 @@ export function dibujarKraken(ctx, jefe, jugador, W, time, clamp) {
     if (jefe.enraged) {
         ctx.translate((Math.random() - 0.5) * 3, (Math.random() - 0.5) * 3);
     }
-    if (jefe.timerGolpe > 0) ctx.filter = 'brightness(2.5)';
 
     ctx.save();
     ctx.translate(jefe.x, jefe.y);
     dibujarCuerpoKraken(ctx, jefe, jugador, time, clamp, false);
+    if (jefe.timerGolpe > 0) {
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, jefe.w / 2, jefe.h / 2, 0, 0, Math.PI * 2);
+        ctx.fill();
+    }
     ctx.restore();
 
     dibujarAtaqueSmash(ctx, jefe, W, time);

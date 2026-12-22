@@ -156,13 +156,14 @@ export function draw() {
         ctx.save();
         ctx.translate(barrilNuclear.x, barrilNuclear.y);
         ctx.rotate(barrilNuclear.rotacion);
-        ctx.strokeStyle = '#FFFF00';
-        ctx.lineWidth = 2;
-        ctx.shadowColor = '#FFFF00';
-        ctx.shadowBlur = 15;
-        ctx.stroke(barrilNuclear.path);
         ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
         ctx.fill(barrilNuclear.path);
+        ctx.strokeStyle = 'rgba(255, 255, 0, 0.35)';
+        ctx.lineWidth = 7;
+        ctx.stroke(barrilNuclear.path);
+        ctx.strokeStyle = '#FFFF00';
+        ctx.lineWidth = 2;
+        ctx.stroke(barrilNuclear.path);
         ctx.restore();
     }
 }

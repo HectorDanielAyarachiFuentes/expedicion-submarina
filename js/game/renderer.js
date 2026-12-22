@@ -34,7 +34,8 @@ import {
     actualizarPolvoMarino,
     dibujarPolvoMarino,
     dibujarFondoParallax,
-    dibujarMascaraLuz
+    dibujarMascaraLuz,
+    warmupWorldRenderer
 } from './worldRenderer.js';
 
 export {
@@ -42,16 +43,58 @@ export {
     actualizarPolvoMarino,
     dibujarPolvoMarino,
     dibujarFondoParallax,
-    dibujarMascaraLuz
+    dibujarMascaraLuz,
+    warmupWorldRenderer
 };
 
 let offscreenCanvas = null;
 let offscreenCtx = null;
 
+// Caches offscreen de efectos para evitar gradientes por frame
+let _rendererGradCtx = null;
+let _boostGlowGrad = null;
+let _boostCoreGrad = null;
+let _shieldGrad = null;
+let _whaleDebrisGrad = null;
+
+function asegurarGradientesRenderer(ctx) {
+    if (_rendererGradCtx === ctx || !ctx || typeof ctx.createRadialGradient !== 'function') return;
+    _rendererGradCtx = ctx;
+
+    const bg = ctx.createRadialGradient(0, 0, 5, 0, 0, 80);
+    bg.addColorStop(0, 'rgba(0, 255, 255, 0.8)');
+    bg.addColorStop(0.3, 'rgba(0, 180, 255, 0.4)');
+    bg.addColorStop(1, 'rgba(0, 50, 255, 0)');
+    _boostGlowGrad = bg;
+
+    const bc = ctx.createLinearGradient(0, 0, -65, 0);
+    bc.addColorStop(0, '#ffffff');
+    bc.addColorStop(0.7, '#a7f3d0');
+    bc.addColorStop(1, 'rgba(255,255,255,0)');
+    _boostCoreGrad = bc;
+
+    const sg = ctx.createRadialGradient(0, 0, 38, 0, 0, 56);
+    sg.addColorStop(0, 'rgba(173, 216, 230, 0.1)');
+    sg.addColorStop(0.8, 'rgba(173, 216, 230, 0.8)');
+    sg.addColorStop(1, 'rgba(220, 240, 255, 0.5)');
+    _shieldGrad = sg;
+
+    const wg = ctx.createRadialGradient(0, 0, 0, 0, 0, 40);
+    wg.addColorStop(0, '#fee');
+    wg.addColorStop(0.4, '#ab4e52');
+    wg.addColorStop(1, '#6d2e37');
+    _whaleDebrisGrad = wg;
+}
+
+export function warmupRenderer(ctx) {
+    inicializarCanvasOffscreen();
+    asegurarGradientesRenderer(ctx);
+}
+
 export function inicializarCanvasOffscreen() {
     if (!offscreenCanvas && typeof document !== 'undefined') {
         offscreenCanvas = document.createElement('canvas');
-        offscreenCtx = offscreenCanvas.getContext('2d', { willReadFrequently: true });
+        offscreenCtx = offscreenCanvas.getContext('2d');
     }
 }
 
@@ -149,8 +192,7 @@ function dibujarBarraSalud(ctx, x, y, width, height, ratio, fillColor) {
     ctx.fillRect(x, y, width * ratio, height);
 }
 
-function dibujarSpriteAnimado(ctx, img, spriteData, a, barW, barH, barY, barColor, filterStr) {
-    if (filterStr) ctx.filter = filterStr;
+function dibujarSpriteAnimado(ctx, img, spriteData, a, barW, barH, barY, barColor, tintColor, flashAlpha = 0) {
     if (barW > 0 && a.hp < a.maxHp) {
         dibujarBarraSalud(ctx, -barW / 2, barY, barW, barH, a.hp / a.maxHp, barColor);
     }
@@ -161,7 +203,22 @@ function dibujarSpriteAnimado(ctx, img, spriteData, a, barW, barH, barY, barColo
     const dHeight = a.w / (sWidth / sHeight);
     ctx.imageSmoothingEnabled = false;
     if (a.vx > 0) ctx.scale(-1, 1);
-    ctx.drawImage(img, sx, sy, sWidth, sHeight, Math.round(-a.w / 2), Math.round(-dHeight / 2), a.w, dHeight);
+    const dx = Math.round(-a.w / 2);
+    const dy = Math.round(-dHeight / 2);
+
+    if (tintColor) {
+        dibujarSpriteConTinte(ctx, img, sx, sy, sWidth, sHeight, dx, dy, a.w, dHeight, tintColor);
+    } else {
+        ctx.drawImage(img, sx, sy, sWidth, sHeight, dx, dy, a.w, dHeight);
+    }
+
+    if (flashAlpha > 0) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = flashAlpha;
+        ctx.drawImage(img, sx, sy, sWidth, sHeight, dx, dy, a.w, dHeight);
+        ctx.restore();
+    }
 }
 
 const TINTES_CRIATURA = {
@@ -172,7 +229,7 @@ const TINTES_CRIATURA = {
 };
 
 /**
- * Renderiza todas las criaturas marinas con frustum culling.
+ * Renderiza todas las criaturas marinas con frustum culling (sin ctx.filter en caliente).
  */
 export function dibujarAnimales(ctx, ctxData) {
     const { animales, estadoJuego, W, H } = ctxData;
@@ -196,18 +253,14 @@ export function dibujarAnimales(ctx, ctxData) {
         if (a.tipo === 'baby_whale') {
             ctx.translate(a.x, a.y + offsetFlotante);
             if (babyWhaleListo && BABYWHALE_SPRITE_DATA) {
-                const filter = (a.hp < a.maxHp && (a.hp / a.maxHp) < 0.5)
-                    ? 'hue-rotate(-15deg) brightness(1.2) saturate(2)'
-                    : null;
-                dibujarSpriteAnimado(ctx, babyWhaleImg, BABYWHALE_SPRITE_DATA, a, 60, 5, -a.h / 2.5 - 15, '#ff5c5c', filter);
+                const tint = (a.hp < a.maxHp && (a.hp / a.maxHp) < 0.5) ? 'rgba(255, 70, 50, 0.38)' : null;
+                dibujarSpriteAnimado(ctx, babyWhaleImg, BABYWHALE_SPRITE_DATA, a, 60, 5, -a.h / 2.5 - 15, '#ff5c5c', tint, 0);
             }
         } else if (a.tipo === 'orca') {
             ctx.translate(a.x, a.y + offsetFlotante);
             if (orcaListo && ORCA_SPRITE_DATA) {
-                const filter = (a.isHunting || a.hp < a.maxHp)
-                    ? 'hue-rotate(-10deg) brightness(1.2) saturate(1.5)'
-                    : null;
-                dibujarSpriteAnimado(ctx, orcaImg, ORCA_SPRITE_DATA, a, 80, 6, -a.h / 2 - 15, '#ff5c5c', filter);
+                const tint = (a.isHunting || a.hp < a.maxHp) ? 'rgba(255, 75, 50, 0.3)' : null;
+                dibujarSpriteAnimado(ctx, orcaImg, ORCA_SPRITE_DATA, a, 80, 6, -a.h / 2 - 15, '#ff5c5c', tint, 0);
             }
         } else if (a.tipo === 'whale') {
             const windup = a.tailWindupTimer > 0;
@@ -215,11 +268,10 @@ export function dibujarAnimales(ctx, ctxData) {
             const tremorY = windup ? (Math.random() - 0.5) * 6 : 0;
             ctx.translate(a.x + tremorX, a.y + offsetFlotante + tremorY);
             if (whaleListo && WHALE_SPRITE_DATA) {
-                const filter = a.isEnraged
-                    ? 'hue-rotate(-20deg) brightness(1.3) saturate(2)'
-                    : (windup ? 'brightness(1.3) saturate(1.5)' : null);
+                const tint = a.isEnraged ? 'rgba(255, 45, 35, 0.45)' : null;
+                const flash = windup ? 0.38 : 0;
                 const barColor = a.isEnraged ? '#ff2222' : '#ff5c5c';
-                dibujarSpriteAnimado(ctx, whaleImg, WHALE_SPRITE_DATA, a, 100, 8, -a.h / 2 - 20, barColor, filter);
+                dibujarSpriteAnimado(ctx, whaleImg, WHALE_SPRITE_DATA, a, 100, 8, -a.h / 2 - 20, barColor, tint, flash);
             }
         } else if (a.tipo === 'shark') {
             const telegrafia = a.sharkState === 'telegrafia';
@@ -227,10 +279,9 @@ export function dibujarAnimales(ctx, ctxData) {
             const tremorY = telegrafia ? (Math.random() - 0.5) * 5 : 0;
             ctx.translate(a.x + tremorX, a.y + offsetFlotante + tremorY);
             if (sharkListo && SHARK_SPRITE_DATA) {
-                const filter = telegrafia
-                    ? 'brightness(1.35) saturate(1.8)'
-                    : (a.sharkState === 'embestida' ? 'brightness(1.15) saturate(1.3)' : null);
-                dibujarSpriteAnimado(ctx, sharkImg, SHARK_SPRITE_DATA, a, 70, 5, -a.h / 2 - 15, '#ff5c5c', filter);
+                const tint = telegrafia ? 'rgba(255, 160, 40, 0.35)' : null;
+                const flash = telegrafia ? 0.42 : (a.sharkState === 'embestida' ? 0.22 : 0);
+                dibujarSpriteAnimado(ctx, sharkImg, SHARK_SPRITE_DATA, a, 70, 5, -a.h / 2 - 15, '#ff5c5c', tint, flash);
             }
         } else if (a.tipo === 'mierdei') {
             ctx.translate(a.x, a.y + offsetFlotante);
@@ -368,6 +419,7 @@ export function dibujarJugadorSubmarino(ctx, ctxData) {
     ctx.restore();
 
     if (estadoJuego.boostActivo) {
+        asegurarGradientesRenderer(ctx);
         ctx.save();
         ctx.translate(-spriteAncho * robotEscala / 2 - 25, 0);
 
@@ -377,11 +429,7 @@ export function dibujarJugadorSubmarino(ctx, ctxData) {
         const mainLength = (60 + boostIntensity * 50) * (1.0 + flicker);
         const mainWidth = (22 + boostIntensity * 12) * (1.0 + flicker * 0.5);
 
-        const glowGrad = ctx.createRadialGradient(0, 0, 5, 0, 0, mainLength * 0.8);
-        glowGrad.addColorStop(0, 'rgba(0, 255, 255, 0.8)');
-        glowGrad.addColorStop(0.3, 'rgba(0, 180, 255, 0.4)');
-        glowGrad.addColorStop(1, 'rgba(0, 50, 255, 0)');
-        ctx.fillStyle = glowGrad;
+        ctx.fillStyle = _boostGlowGrad || 'rgba(0, 220, 255, 0.35)';
         ctx.beginPath();
         ctx.arc(0, 0, mainLength * 0.8, 0, Math.PI * 2);
         ctx.fill();
@@ -397,11 +445,7 @@ export function dibujarJugadorSubmarino(ctx, ctxData) {
 
         const coreLength = mainLength * 0.6;
         const coreWidth = mainWidth * 0.4;
-        const coreGrad = ctx.createLinearGradient(0, 0, -coreLength, 0);
-        coreGrad.addColorStop(0, '#ffffff');
-        coreGrad.addColorStop(0.7, '#a7f3d0');
-        coreGrad.addColorStop(1, 'rgba(255,255,255,0)');
-        ctx.fillStyle = coreGrad;
+        ctx.fillStyle = _boostCoreGrad || '#ffffff';
         ctx.beginPath();
         ctx.moveTo(0, 0);
         ctx.lineTo(-coreLength, -coreWidth / 2);
@@ -417,6 +461,7 @@ export function dibujarJugadorSubmarino(ctx, ctxData) {
     Weapons.drawWeapons({ ctx, estadoJuego, jugador, px, py, W, H });
 
     if (estadoJuego.shieldActivo || estadoJuego.shieldHitTimer > 0) {
+        asegurarGradientesRenderer(ctx);
         ctx.save();
         ctx.translate(px, py);
 
@@ -440,16 +485,13 @@ export function dibujarJugadorSubmarino(ctx, ctxData) {
         }
 
         ctx.globalAlpha = baseAlpha;
-        const grad = ctx.createRadialGradient(0, 0, shieldRadius * 0.7, 0, 0, shieldRadius);
-        grad.addColorStop(0, 'rgba(173, 216, 230, 0.1)');
-        grad.addColorStop(0.8, 'rgba(173, 216, 230, 0.8)');
-        grad.addColorStop(1, 'rgba(220, 240, 255, 0.5)');
-        ctx.fillStyle = grad;
+        ctx.fillStyle = _shieldGrad || 'rgba(173, 216, 230, 0.5)';
         ctx.beginPath();
         ctx.arc(0, 0, shieldRadius, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.strokeStyle = `rgba(200, 230, 255, ${baseAlpha * 0.7})`;
+        ctx.strokeStyle = 'rgba(200, 230, 255, 0.7)';
+        ctx.globalAlpha = baseAlpha * 0.7;
         ctx.lineWidth = 1.5;
         ctx.globalCompositeOperation = 'lighter';
         ctx.beginPath();
@@ -469,20 +511,17 @@ export function dibujarJugadorSubmarino(ctx, ctxData) {
 export function dibujarEscombrosMundo(ctx, ctxData) {
     const { whaleDebris, pilotos, trozosHumanos, escombrosSubmarino } = ctxData;
     if (!ctx) return;
+    asegurarGradientesRenderer(ctx);
 
-    for (const d of whaleDebris) {
+    for (let i = 0; i < whaleDebris.length; i++) {
+        const d = whaleDebris[i];
         ctx.save();
         ctx.translate(d.x, d.y);
         ctx.rotate(d.rotacion);
         ctx.scale(0.8, 0.8);
         ctx.globalAlpha = clamp(d.vida / d.vidaMax, 0, 1);
 
-        const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, 40);
-        grad.addColorStop(0, '#fee');
-        grad.addColorStop(0.4, '#ab4e52');
-        grad.addColorStop(1, '#6d2e37');
-
-        ctx.fillStyle = grad;
+        ctx.fillStyle = _whaleDebrisGrad || '#ab4e52';
         ctx.strokeStyle = '#5c1f27';
         ctx.lineWidth = 4;
         ctx.fill(d.path);

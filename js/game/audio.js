@@ -1,7 +1,7 @@
 'use strict';
 
 // =================================================================================
-//  GESTOR DE AUDIO Y EFECTOS HÁPTICOS (MÓDULO DESACOPLADO)
+//  GESTOR DE AUDIO Y EFECTOS HÁPTICOS (WEB AUDIO SFX + RESPALDO HTML5)
 // =================================================================================
 
 export const THEME_SONG = 'canciones/dulcehermosa.mp3';
@@ -15,10 +15,12 @@ export const GAME_PLAYLIST = [
 
 export const S = (function () {
     let creado = false;
-    const a = {}; // Almacena { element: AudioElement, source: MediaElementAudioSourceNode | null }
+    const a = {};
+    const bufferPorRuta = Object.create(null);
     let _silenciado = false;
     let musicaActual = null;
     let audioCtx = null;
+    let masterSfxGain = null;
     let analyser = null;
     let dataArray = null;
 
@@ -52,10 +54,23 @@ export const S = (function () {
 
     GAME_PLAYLIST.forEach((cancion, i) => { mapaFuentes[`music_${i}`] = cancion; });
 
+    function esMusica(k) {
+        return k.startsWith('music_') || k === 'theme_main';
+    }
+
+    function esBucleSfx(k) {
+        return k === 'laser_beam' || k === 'boost' || k === 'gatling_spinup' || k === 'gatling_fire';
+    }
+
     function initAudioContext() {
         if (audioCtx) return;
         try {
             audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            masterSfxGain = typeof audioCtx.createGain === 'function' ? audioCtx.createGain() : null;
+            if (masterSfxGain) {
+                masterSfxGain.gain.value = _silenciado ? 0 : 1;
+                masterSfxGain.connect(audioCtx.destination);
+            }
             analyser = audioCtx.createAnalyser();
             analyser.fftSize = 128;
             const bufferLength = analyser.frequencyBinCount;
@@ -64,7 +79,78 @@ export const S = (function () {
         } catch (e) {
             console.error("Web Audio API no soportada:", e);
             audioCtx = null;
+            masterSfxGain = null;
         }
+    }
+
+    function decodificarSfxEnSegundoPlano(url) {
+        if (!audioCtx || typeof fetch !== 'function' || typeof audioCtx.decodeAudioData !== 'function') return;
+        if (typeof location !== 'undefined' && location.protocol === 'file:') return;
+        if (bufferPorRuta[url] !== undefined) return;
+
+        bufferPorRuta[url] = null;
+        fetch(url)
+            .then((res) => (res && res.ok ? res.arrayBuffer() : null))
+            .then((arr) => (arr && audioCtx ? audioCtx.decodeAudioData(arr) : null))
+            .then((decoded) => {
+                if (!decoded) return;
+                bufferPorRuta[url] = decoded;
+                for (const key in a) {
+                    if (a[key].url === url) a[key].buffer = decoded;
+                }
+            })
+            .catch(() => { });
+    }
+
+    function detenerNodoSfx(audioObj) {
+        if (!audioObj) return;
+        if (audioObj.loopNode) {
+            try { audioObj.loopNode.stop(); } catch (_) { }
+            audioObj.loopNode = null;
+        }
+        if (audioObj.activeNode) {
+            try { audioObj.activeNode.stop(); } catch (_) { }
+            audioObj.activeNode = null;
+        }
+    }
+
+    function reproducirBufferSfx(k, audioObj, loopFlag) {
+        if (!audioCtx || !masterSfxGain || !audioObj.buffer) return false;
+        if (typeof audioCtx.createBufferSource !== 'function') return false;
+
+        if (audioCtx.state === 'suspended') {
+            audioCtx.resume().catch(() => { });
+            return false;
+        }
+        if (audioCtx.state !== 'running') return false;
+
+        if (loopFlag) {
+            if (audioObj.loopNode) return true;
+        } else if (k === 'reload' && audioObj.activeNode) {
+            try { audioObj.activeNode.stop(); } catch (_) { }
+            audioObj.activeNode = null;
+        }
+
+        if (!audioObj.gainNode && typeof audioCtx.createGain === 'function') {
+            audioObj.gainNode = audioCtx.createGain();
+            audioObj.gainNode.gain.value = audioObj.volume;
+            audioObj.gainNode.connect(masterSfxGain);
+        }
+
+        const src = audioCtx.createBufferSource();
+        src.buffer = audioObj.buffer;
+        src.loop = !!loopFlag;
+        src.connect(audioObj.gainNode || masterSfxGain);
+        src.onended = () => {
+            if (audioObj.activeNode === src) audioObj.activeNode = null;
+            if (audioObj.loopNode === src) audioObj.loopNode = null;
+        };
+
+        if (loopFlag) audioObj.loopNode = src;
+        else if (k === 'reload') audioObj.activeNode = src;
+
+        src.start(0);
+        return true;
     }
 
     function init() {
@@ -73,32 +159,45 @@ export const S = (function () {
         initAudioContext();
         for (const k in mapaFuentes) {
             try {
-                const el = new Audio(mapaFuentes[k]);
+                const url = mapaFuentes[k];
+                const el = new Audio(url);
                 el.crossOrigin = "anonymous";
+                let volume = 0.5;
                 if (k.startsWith('music_')) {
                     el.preload = 'none';
                     el.loop = false;
-                    el.volume = 0.35;
+                    volume = 0.35;
                     el.addEventListener('ended', playRandomMusic);
                 } else if (k === 'theme_main') {
                     el.preload = 'auto';
                     el.loop = true;
-                    el.volume = 0.35;
-                } else if (k === 'laser_beam' || k === 'boost' || k === 'gatling_spinup' || k === 'gatling_fire') {
+                    volume = 0.35;
+                } else if (esBucleSfx(k)) {
                     el.preload = 'auto';
                     el.loop = true;
-                    el.volume = 0.45;
+                    volume = 0.45;
                 } else if (k === 'shotgun') {
                     el.preload = 'auto';
-                    el.volume = 0.2;
+                    volume = 0.2;
                 } else {
                     el.preload = 'auto';
-                    el.volume = 0.5;
+                    volume = 0.5;
                 }
+                el.volume = volume;
                 el.addEventListener('error', function () {
                     console.error(`Error al cargar el audio: ${el.src}`);
                 });
-                a[k] = { element: el, source: null };
+                a[k] = {
+                    element: el,
+                    url,
+                    volume,
+                    source: null,
+                    buffer: bufferPorRuta[url] || null,
+                    gainNode: null,
+                    activeNode: null,
+                    loopNode: null
+                };
+                if (!esMusica(k)) decodificarSfxEnSegundoPlano(url);
             } catch (e) {
                 console.warn(`No se pudo crear el objeto de audio para: ${mapaFuentes[k]}`);
             }
@@ -113,7 +212,7 @@ export const S = (function () {
         }
         const el = audioObj.element;
 
-        if (k.startsWith('music_') || k === 'theme_main') {
+        if (esMusica(k)) {
             if (audioCtx && !audioObj.source) {
                 try {
                     audioObj.source = audioCtx.createMediaElementSource(el);
@@ -126,6 +225,12 @@ export const S = (function () {
 
         if (audioCtx && audioCtx.state === 'suspended') {
             audioCtx.resume().catch(e => console.error("Error al resumir AudioContext:", e));
+        }
+
+        if (!esMusica(k)) {
+            const loopFlag = esBucleSfx(k);
+            if (loopFlag) detenerNodoSfx(audioObj);
+            if (reproducirBufferSfx(k, audioObj, loopFlag)) return;
         }
 
         try {
@@ -147,12 +252,13 @@ export const S = (function () {
         if (k === 'music' && musicaActual) k = musicaActual;
         const audioObj = a[k];
         if (!audioObj) return;
+        detenerNodoSfx(audioObj);
         try {
             if (k.startsWith('music_')) { audioObj.element.removeEventListener('ended', playRandomMusic); }
             audioObj.element.pause();
             audioObj.element.currentTime = 0;
             if (k.startsWith('music_')) { audioObj.element.addEventListener('ended', playRandomMusic); }
-        } catch (e) {}
+        } catch (e) { }
     }
 
     function startPlaylist() {
@@ -183,17 +289,23 @@ export const S = (function () {
         if (k === 'music' && musicaActual) k = musicaActual;
         const audioObj = a[k];
         if (!audioObj) return;
-        try { audioObj.element.pause(); } catch (e) {}
+        detenerNodoSfx(audioObj);
+        try { audioObj.element.pause(); } catch (e) { }
     }
 
     function bucle(k) {
         if (k === 'music' && musicaActual) k = musicaActual;
         const audioObj = a[k];
-        if (!audioObj || !audioObj.element.paused) return;
+        if (!audioObj) return;
+        if (audioCtx && audioCtx.state === 'suspended') {
+            audioCtx.resume().catch(() => { });
+        }
+        if (!esMusica(k) && reproducirBufferSfx(k, audioObj, true)) return;
+        if (!audioObj.element.paused) return;
         try {
             const promise = audioObj.element.play();
-            if (promise !== undefined) promise.catch(() => {});
-        } catch (e) {}
+            if (promise !== undefined) promise.catch(() => { });
+        } catch (e) { }
     }
 
     function getAudioData() {
@@ -209,9 +321,12 @@ export const S = (function () {
 
     function setSilenciado(m) {
         for (const k in a) {
-            try { a[k].element.muted = !!m; } catch (e) {}
+            try { a[k].element.muted = !!m; } catch (e) { }
         }
         _silenciado = !!m;
+        if (masterSfxGain) {
+            masterSfxGain.gain.value = _silenciado ? 0 : 1;
+        }
     }
 
     function triggerVibration(duration, weak = 1.0, strong = 1.0) {
@@ -223,9 +338,9 @@ export const S = (function () {
                     duration: duration,
                     weakMagnitude: weak,
                     strongMagnitude: strong
-                }).catch(() => {});
+                }).catch(() => { });
             }
-        } catch (e) {}
+        } catch (e) { }
     }
 
     function estaSilenciado() { return _silenciado; }

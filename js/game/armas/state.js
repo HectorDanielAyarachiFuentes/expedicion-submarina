@@ -21,6 +21,19 @@ export let harpoonReady = false;
 export let torpedoImg = null;
 export let torpedoReady = false;
 
+function precalentarTexturaSvg(img, ctx) {
+    if (!img) return;
+    if (typeof img.decode === 'function') {
+        img.decode().catch(() => {});
+    }
+    if (ctx && typeof ctx.drawImage === 'function') {
+        ctx.save();
+        ctx.globalAlpha = 0.001;
+        ctx.drawImage(img, -10, -10, 1, 1);
+        ctx.restore();
+    }
+}
+
 /**
  * Carga las texturas SVG para el láser, el arpón y los torpedos.
  */
@@ -49,12 +62,14 @@ export function loadWeaponAssets(cargarImagen, ctx) {
         if (!img) return;
         harpoonImg = img;
         harpoonReady = true;
+        precalentarTexturaSvg(img, ctx);
     });
 
     cargarImagen('js/svg/torpedo.svg', function (img) {
         if (!img) return;
         torpedoImg = img;
         torpedoReady = true;
+        precalentarTexturaSvg(img, ctx);
     });
 }
 

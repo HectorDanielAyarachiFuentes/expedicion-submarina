@@ -240,21 +240,7 @@ export function draw() {
         ctx.translate(e.x, e.y);
         ctx.rotate(e.rotacion);
 
-        // Dibujar polígono irregular
-        ctx.fillStyle = e.color;
-
-        // Efecto de brillo para especiales
-        if (e.tipo === 'magnetica') {
-            ctx.shadowColor = '#ff6b6b';
-            ctx.shadowBlur = 10;
-        } else if (e.tipo === 'ondulante') {
-            ctx.shadowColor = '#4ecdc4';
-            ctx.shadowBlur = 5;
-        }
-
-        ctx.strokeStyle = '#2d3436';
-        ctx.lineWidth = 2;
-
+        // Polígono irregular con halo sin shadowBlur costoso
         ctx.beginPath();
         if (e.puntos && e.puntos.length > 0) {
             ctx.moveTo(e.puntos[0].x, e.puntos[0].y);
@@ -262,10 +248,19 @@ export function draw() {
                 ctx.lineTo(e.puntos[i].x, e.puntos[i].y);
             }
         } else {
-            // Fallback cuadrado
             ctx.rect(-e.tamano / 2, -e.tamano / 2, e.tamano, e.tamano);
         }
         ctx.closePath();
+
+        if (e.tipo === 'magnetica' || e.tipo === 'ondulante') {
+            ctx.strokeStyle = e.tipo === 'magnetica' ? 'rgba(255, 107, 107, 0.4)' : 'rgba(78, 205, 196, 0.35)';
+            ctx.lineWidth = e.tipo === 'magnetica' ? 7 : 5;
+            ctx.stroke();
+        }
+
+        ctx.fillStyle = e.color;
+        ctx.strokeStyle = '#2d3436';
+        ctx.lineWidth = 2;
         ctx.fill();
         ctx.stroke();
 

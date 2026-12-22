@@ -16,6 +16,7 @@ import {
 import {
     robotListo,
     spriteAncho,
+    spriteAlto,
     HECTOR_FRAME_KEYS,
     dibujarHector,
     sharkListo,
@@ -269,17 +270,20 @@ export function renderizarSubmarinoBailarin(t, infoAnimCanvas, infoAnimCtx) {
     infoAnimCtx.clearRect(0, 0, w, h);
     const tiempo = t / 1000;
 
-    const posX = w / 2 + Math.sin(tiempo * 0.7) * 25;
-    const posY = h / 2 + Math.cos(tiempo * 1.1) * 12;
-    const rotacion = Math.sin(tiempo * 0.9) * (Math.PI / 20);
-    const escala = 1 + Math.sin(tiempo * 1.5) * 0.04;
-    const popaX = posX - (spriteAncho * 1.1) * Math.cos(rotacion);
+    const maxW = w * 0.80;
+    const maxH = h * 0.72;
+    const escalaBase = Math.min(maxW / (spriteAncho || 506), maxH / (spriteAlto || 527));
+    const escala = escalaBase * (1 + Math.sin(tiempo * 1.5) * 0.035);
+    const posX = w * 0.52 + Math.sin(tiempo * 0.7) * 16;
+    const posY = h * 0.52 + Math.cos(tiempo * 1.1) * 6;
+    const rotacion = Math.sin(tiempo * 0.9) * 0.085;
+    const popaX = posX - (spriteAncho || 506) * escala * 0.46 * Math.cos(rotacion);
 
     for (let i = 0; i < 7; i++) {
-        const cicloBurbuja = (tiempo * (20 + i * 5) + i * 40) % (h + 50);
-        const x = popaX + Math.sin(tiempo * 2 + i) * 15;
+        const cicloBurbuja = (tiempo * (22 + i * 5) + i * 30) % (h + 20);
+        const x = popaX + Math.sin(tiempo * 2.2 + i) * 12;
         const y = h - cicloBurbuja;
-        const r = Math.max(1, (1 - y / h) * (4 + Math.sin(tiempo + i)));
+        const r = Math.max(1, (1 - y / h) * (3.2 + Math.sin(tiempo + i)));
         const opacidad = Math.max(0.1, (1 - y / h) * 0.7);
 
         infoAnimCtx.beginPath();
@@ -294,6 +298,6 @@ export function renderizarSubmarinoBailarin(t, infoAnimCanvas, infoAnimCtx) {
     infoAnimCtx.scale(escala, escala);
     const frameCount = HECTOR_FRAME_KEYS.length || 1;
     const frame = Math.floor(tiempo * 20) % frameCount;
-    dibujarHector(infoAnimCtx, 0, 0, 0.8, frame);
+    dibujarHector(infoAnimCtx, 0, 0, 1.0, frame, false);
     infoAnimCtx.restore();
 }

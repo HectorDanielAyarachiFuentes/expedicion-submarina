@@ -424,11 +424,31 @@ export function draw() {
 
     ctx.restore(); // Fin sacudida
 
-    // --- UI ÉPICA ---
-    ctx.fillStyle = '#FFFFFF'; ctx.font = '18px "Press Start 2P", monospace'; ctx.textAlign = 'left'; const phaseName = PHASE_BEHAVIORS[currentPhase].name; ctx.shadowColor = '#000'; ctx.shadowBlur = 5;
-    // MOVIDO ABAJO PARA EVITAR SOLAPAMIENTO: Y=120
+    // --- UI ÉPICA (sombra nítida sin shadowBlur) ---
+    ctx.font = '18px "Press Start 2P", monospace';
+    ctx.textAlign = 'left';
+    const phaseName = PHASE_BEHAVIORS[currentPhase].name.toUpperCase();
     const uiBaseY = 120;
-    ctx.fillText(`FASE: ${phaseName.toUpperCase()}`, 20, uiBaseY);
-    const progress = phaseTimer / PHASE_DURATION; const progressWidth = 350; ctx.strokeStyle = '#00FFFF'; ctx.lineWidth = 3; ctx.strokeRect(20, uiBaseY + 10, progressWidth, 15); ctx.fillStyle = `hsl(${(1 - progress) * 120}, 100%, 50%)`; ctx.fillRect(22, uiBaseY + 12, (progressWidth - 4) * progress, 11); ctx.shadowBlur = 0;
-    if (blackHoleMode || screenShake > 10) { ctx.fillStyle = blackHoleMode ? '#FF00FF' : '#FF5555'; ctx.font = '24px "Press Start 2P", monospace'; ctx.textAlign = 'center'; ctx.shadowColor = '#000'; ctx.shadowBlur = 8; ctx.fillText(blackHoleMode ? `¡VORTEX DEL JUICIO!` : `¡TERREMOTO CÓSMICO!`, W / 2, uiBaseY); ctx.shadowBlur = 0; }
+    ctx.fillStyle = '#000';
+    ctx.fillText(`FASE: ${phaseName}`, 22, uiBaseY + 2);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillText(`FASE: ${phaseName}`, 20, uiBaseY);
+
+    const progress = phaseTimer / PHASE_DURATION;
+    const progressWidth = 350;
+    ctx.strokeStyle = '#00FFFF';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(20, uiBaseY + 10, progressWidth, 15);
+    ctx.fillStyle = `hsl(${(1 - progress) * 120}, 100%, 50%)`;
+    ctx.fillRect(22, uiBaseY + 12, (progressWidth - 4) * progress, 11);
+
+    if (blackHoleMode || screenShake > 10) {
+        const alertTxt = blackHoleMode ? '¡VORTEX DEL JUICIO!' : '¡TERREMOTO CÓSMICO!';
+        ctx.font = '24px "Press Start 2P", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#000';
+        ctx.fillText(alertTxt, W / 2 + 2, uiBaseY + 2);
+        ctx.fillStyle = blackHoleMode ? '#FF00FF' : '#FF5555';
+        ctx.fillText(alertTxt, W / 2, uiBaseY);
+    }
 }

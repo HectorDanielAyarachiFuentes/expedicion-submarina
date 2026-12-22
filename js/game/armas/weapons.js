@@ -24,7 +24,8 @@ import {
     initWeapons,
     advanceThrusterPattern
 } from './state.js';
-import { drawWeapons } from './renderer.js';
+import { drawWeapons, warmupWeaponRenderer } from './renderer.js';
+import { fastRemove } from '../optimization.js';
 
 export {
     WEAPON_ORDER,
@@ -38,7 +39,8 @@ export {
     thrusterPatternOffsetX,
     loadWeaponAssets,
     initWeapons,
-    drawWeapons
+    drawWeapons,
+    warmupWeaponRenderer
 };
 
 const CAPTURABLE_TYPES = ['normal', 'rojo', 'dorado', 'mierdei'];
@@ -285,7 +287,7 @@ function updateGarra(ctx) {
                             generarExplosion(a.x, a.y, '#aaffff', a.w);
                             Levels.onKill(a.tipo);
                             const idx = animales.indexOf(a);
-                            if (idx !== -1) animales.splice(idx, 1);
+                            if (idx !== -1) fastRemove(animales, idx);
                             estadoJuego.asesinatos++;
                             estadoJuego.puntuacion += 500;
                         }
@@ -317,7 +319,7 @@ function updateGarra(ctx) {
             estadoJuego.puntuacion += g.golpeado.tipo === 'mierdei' ? 1000 : puntosPorRescate();
             Levels.onAnimalCazado(g.golpeado.tipo);
             const idx = animales.indexOf(g.golpeado);
-            if (idx !== -1) animales.splice(idx, 1);
+            if (idx !== -1) fastRemove(animales, idx);
         } else if (!g.golpeado) {
             Levels.onFallo();
         }
@@ -350,14 +352,14 @@ function updateLaserDamage(ctx) {
                 if (a.hp <= 0) {
                     generarExplosion(a.x, a.y, '#aaffff', a.w);
                     Levels.onKill(a.tipo);
-                    animales.splice(j, 1);
+                    fastRemove(animales, j);
                     estadoJuego.asesinatos++;
                     estadoJuego.puntuacion += 500;
                 }
             } else {
                 generarExplosion(a.x, a.y, '#ff5555', a.w);
                 Levels.onKill(a.tipo);
-                animales.splice(j, 1);
+                fastRemove(animales, j);
                 estadoJuego.asesinatos++;
             }
         }
@@ -510,7 +512,7 @@ function procesarImpactoAnimal(a, proyectil, ctx) {
             generarExplosion(a.x, a.y, '#aaffff', a.w);
             Levels.onKill(a.tipo);
             const idx = animales.indexOf(a);
-            if (idx !== -1) animales.splice(idx, 1);
+            if (idx !== -1) fastRemove(animales, idx);
             estadoJuego.asesinatos++;
             estadoJuego.puntuacion += 500;
         }
@@ -520,7 +522,7 @@ function procesarImpactoAnimal(a, proyectil, ctx) {
     generarExplosion(a.x, a.y, proyectil.color || '#ff8833', a.w);
     Levels.onKill(a.tipo);
     const idx = animales.indexOf(a);
-    if (idx !== -1) animales.splice(idx, 1);
+    if (idx !== -1) fastRemove(animales, idx);
     estadoJuego.asesinatos++;
     return true;
 }
@@ -609,11 +611,11 @@ function updateProjectilesAndTorpedoes(ctx) {
         const offscreenRight = estadoJuego.cameraX + W + t.w;
         const offscreenLeft = estadoJuego.cameraX - t.w;
         if (t.y < -t.h || t.x > offscreenRight || t.x < offscreenLeft) {
-            torpedos.splice(i, 1);
+            fastRemove(torpedos, i);
             continue;
         }
         if (chequearColisionProyectil(t, ctx)) {
-            torpedos.splice(i, 1);
+            fastRemove(torpedos, i);
         }
     }
 
@@ -641,18 +643,18 @@ function updateProjectilesAndTorpedoes(ctx) {
         }
 
         if (p.isMenuEffect) {
-            if (p.vida <= 0) proyectiles.splice(i, 1);
+            if (p.vida <= 0) fastRemove(proyectiles, i);
             continue;
         }
 
         const offscreenRight = estadoJuego.cameraX + W + 20;
         const offscreenLeft = estadoJuego.cameraX - 20;
         if (p.vida <= 0 || p.x > offscreenRight || p.x < offscreenLeft || p.y < -20 || p.y > H + 20) {
-            proyectiles.splice(i, 1);
+            fastRemove(proyectiles, i);
             continue;
         }
         if (chequearColisionProyectil(p, ctx)) {
-            proyectiles.splice(i, 1);
+            fastRemove(proyectiles, i);
         }
     }
 }
@@ -706,7 +708,7 @@ function detonarMinaEnObjetivo(m, ctx) {
                 if (a.hp <= 0) {
                     generarExplosion(a.x, a.y, '#aaffff', a.w);
                     Levels.onKill(a.tipo);
-                    animales.splice(j, 1);
+                    fastRemove(animales, j);
                     estadoJuego.asesinatos++;
                     estadoJuego.puntuacion += 500;
                 } else {
@@ -715,7 +717,7 @@ function detonarMinaEnObjetivo(m, ctx) {
             } else {
                 generarExplosion(a.x, a.y, '#ff8833', a.w);
                 Levels.onKill(a.tipo);
-                animales.splice(j, 1);
+                fastRemove(animales, j);
                 estadoJuego.asesinatos++;
             }
         }
@@ -765,7 +767,7 @@ function updateMines(ctx) {
         m.vida -= dtAjustado;
 
         if (m.vida <= 0 || m.y > H + m.r) {
-            minas.splice(i, 1);
+            fastRemove(minas, i);
             continue;
         }
 
@@ -813,7 +815,7 @@ function updateMines(ctx) {
         if (!explotar) continue;
 
         detonarMinaEnObjetivo(m, ctx);
-        minas.splice(i, 1);
+        fastRemove(minas, i);
     }
 }
 
@@ -832,7 +834,7 @@ export function updateWeapons(ctx) {
 
     for (let i = muzzleFlashes.length - 1; i >= 0; i--) {
         muzzleFlashes[i].vida -= dtAjustado;
-        if (muzzleFlashes[i].vida <= 0) muzzleFlashes.splice(i, 1);
+        if (muzzleFlashes[i].vida <= 0) fastRemove(muzzleFlashes, i);
     }
 
     updateProjectilesAndTorpedoes(ctx);

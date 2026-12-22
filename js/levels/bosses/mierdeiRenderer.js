@@ -45,12 +45,13 @@ export function estaEntrePuntos(px, py, x1, y1, x2, y2) {
 
 export function dibujarJefeMierdei(ctx, jefe, patternOffsetY, mierdeiImg, MIERDEI_SPRITE_DATA) {
     ctx.save();
+    let flashOverlayAlpha = 0;
     if (jefe.estado === 'muriendo') {
         const dyingProgress = 1 - (jefe.timerMuerte / 4.0);
-        ctx.filter = `brightness(${1 + dyingProgress * 4}) saturate(${1 - dyingProgress})`;
         ctx.globalAlpha = Math.max(0, 1 - dyingProgress);
+        flashOverlayAlpha = Math.min(0.85, 0.25 + dyingProgress * 0.6);
     } else if (jefe.timerGolpe > 0) {
-        ctx.filter = 'brightness(3)';
+        flashOverlayAlpha = 0.7;
     }
 
     const shakeX = jefe.shake ? (Math.random() - 0.5) * jefe.shake : 0;
@@ -64,6 +65,11 @@ export function dibujarJefeMierdei(ctx, jefe, patternOffsetY, mierdeiImg, MIERDE
             const { x: sx, y: sy, w: sWidth, h: sHeight } = frameData.rect;
             const dHeight = jefe.w / (sWidth / sHeight);
             ctx.drawImage(mierdeiImg, sx, sy, sWidth, sHeight, -jefe.w / 2, -dHeight / 2, jefe.w, dHeight);
+            if (flashOverlayAlpha > 0) {
+                ctx.globalCompositeOperation = 'lighter';
+                ctx.globalAlpha = flashOverlayAlpha;
+                ctx.drawImage(mierdeiImg, sx, sy, sWidth, sHeight, -jefe.w / 2, -dHeight / 2, jefe.w, dHeight);
+            }
         }
     }
     ctx.restore();
