@@ -17,6 +17,7 @@ import {
     robotListo,
     spriteAncho,
     spriteAlto,
+    robotEscala,
     HECTOR_FRAME_KEYS,
     dibujarHector,
     sharkListo,
@@ -259,7 +260,7 @@ export function dibujarAnimacionMenu(ctx, menuFlyBy, estadoJuego) {
     ctx.rotate(menuFlyBy.rotation);
 
     const frame = Math.floor(estadoJuego.tiempoTranscurrido * 20) % (HECTOR_FRAME_KEYS.length || 1);
-    dibujarHector(ctx, 0, 0, 0.35, frame);
+    dibujarHector(ctx, 0, 0, robotEscala, frame);
     ctx.restore();
 }
 
@@ -272,12 +273,12 @@ export function renderizarSubmarinoBailarin(t, infoAnimCanvas, infoAnimCtx) {
 
     const maxW = w * 0.80;
     const maxH = h * 0.72;
-    const escalaBase = Math.min(maxW / (spriteAncho || 506), maxH / (spriteAlto || 527));
+    const escalaBase = Math.min(maxW / (spriteAncho || 253), maxH / (spriteAlto || 264));
     const escala = escalaBase * (1 + Math.sin(tiempo * 1.5) * 0.035);
     const posX = w * 0.52 + Math.sin(tiempo * 0.7) * 16;
     const posY = h * 0.52 + Math.cos(tiempo * 1.1) * 6;
     const rotacion = Math.sin(tiempo * 0.9) * 0.085;
-    const popaX = posX - (spriteAncho || 506) * escala * 0.46 * Math.cos(rotacion);
+    const popaX = posX - (spriteAncho || 253) * escala * 0.46 * Math.cos(rotacion);
 
     for (let i = 0; i < 7; i++) {
         const cicloBurbuja = (tiempo * (22 + i * 5) + i * 30) % (h + 20);

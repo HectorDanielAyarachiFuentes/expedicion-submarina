@@ -389,7 +389,7 @@ export function dibujarJugadorSubmarino(ctx, ctxData) {
             jugador.timerFrame = 0;
         }
     }
-    dibujarHector(ctx, 0, 0, 0.35, jugador.frame);
+    dibujarHector(ctx, 0, 0, robotEscala, jugador.frame);
 
     ctx.save();
     const lightDist = spriteAlto * robotEscala * 0.5 - 11;

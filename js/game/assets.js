@@ -9,9 +9,9 @@ import { cargarImagen, cargarJson } from './utils.js';
 // --- Sprites Principales ---
 export let robotImg = null;
 export let robotListo = false;
-export const spriteAncho = 506;
-export const spriteAlto = 527;
-export const robotEscala = 0.35;
+export const spriteAncho = 253;
+export const spriteAlto = 264;
+export const robotEscala = 0.70;
 export let HECTOR_SPRITE_DATA = null;
 export let HECTOR_FRAME_KEYS = [];
 
