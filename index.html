@@ -352,6 +352,11 @@
                 <h2>Seleccionar Nivel</h2>
                 <img id="levelSelectImage" src="img/nivelimg/Dulce.gif" alt="Selección de Nivel"
                     class="level-select-image" loading="lazy">
+                <div id="level-preview-card" class="level-preview-card" aria-live="polite">
+                    <div id="level-preview-title" class="level-preview-title">NIVEL 1</div>
+                    <div id="level-preview-obj" class="level-preview-obj">Selecciona una zona</div>
+                    <div id="level-preview-meta" class="level-preview-meta"></div>
+                </div>
                 <div id="level-selector-container">
                     <!-- Los botones de nivel se generarán aquí con JS -->
                 </div>
@@ -380,6 +385,7 @@
             <div class="info-tabs" role="tablist" aria-label="Secciones de créditos">
                 <button class="info-tab-btn active" data-tab="creator">Creador</button>
                 <button class="info-tab-btn" data-tab="gallery">Galería</button>
+                <button class="info-tab-btn" data-tab="bestiary">Bestiario</button>
                 <button class="info-tab-btn" data-tab="tech">Tecnologías</button>
             </div>
 
@@ -446,6 +452,61 @@
                             <div class="gallery-item">
                                 <img src="img/imgcreditos/dulce4.jpg" alt="Dulce tripulación" loading="lazy">
                                 <div class="gallery-caption">El verdadero corazón de la tripulación</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div id="tab-bestiary" class="info-tab-panel">
+                    <div class="bestiary">
+                        <h4>Fauna y Amenazas Abisales</h4>
+                        <div class="bestiary-grid">
+                            <div class="bestiary-card">
+                                <canvas class="bestiary-thumb" width="96" height="64" data-bestiary="shark"></canvas>
+                                <div class="bestiary-info">
+                                    <div class="bestiary-name">Tiburón Cazador</div>
+                                    <span class="bestiary-tag danger">ACECHO · EMBESTIDA</span>
+                                    <p>Rodea en pinza, telegrafía su ataque apuntando el morro y embiste a gran velocidad.</p>
+                                </div>
+                            </div>
+                            <div class="bestiary-card">
+                                <canvas class="bestiary-thumb" width="96" height="64" data-bestiary="orca"></canvas>
+                                <div class="bestiary-info">
+                                    <div class="bestiary-name">Orca de Manada</div>
+                                    <span class="bestiary-tag danger">CERCO COORDINADO</span>
+                                    <p>Caza peces y crías en manada coordinada atacando por turnos alrededor de la presa.</p>
+                                </div>
+                            </div>
+                            <div class="bestiary-card">
+                                <canvas class="bestiary-thumb" width="96" height="64" data-bestiary="whale"></canvas>
+                                <div class="bestiary-info">
+                                    <div class="bestiary-name">Ballena Madre y Cría</div>
+                                    <span class="bestiary-tag">PROTECTORA · COLETAZO</span>
+                                    <p>Defiende a su cría interponiéndose y barre con la cola si te acercas demasiado.</p>
+                                </div>
+                            </div>
+                            <div class="bestiary-card">
+                                <canvas class="bestiary-thumb" width="96" height="64" data-bestiary="fish"></canvas>
+                                <div class="bestiary-info">
+                                    <div class="bestiary-name">Cardúmenes Abisales</div>
+                                    <span class="bestiary-tag">EVASIÓN · ALERTA</span>
+                                    <p>Peces normales, dorados esquivos, artilleros y pirañas agresivas con nado grupal.</p>
+                                </div>
+                            </div>
+                            <div class="bestiary-card">
+                                <canvas class="bestiary-thumb" width="96" height="64" data-bestiary="kraken"></canvas>
+                                <div class="bestiary-info">
+                                    <div class="bestiary-name">El Kraken</div>
+                                    <span class="bestiary-tag boss">JEFE · NIVEL 3</span>
+                                    <p>Guardián volcánico con tentáculos, nubes de tinta y descargas abisales.</p>
+                                </div>
+                            </div>
+                            <div class="bestiary-card">
+                                <canvas class="bestiary-thumb" width="96" height="64" data-bestiary="mierdei"></canvas>
+                                <div class="bestiary-info">
+                                    <div class="bestiary-name">Mierdei</div>
+                                    <span class="bestiary-tag boss">JEFE · NIVEL 7</span>
+                                    <p>Anomalía submarina rápida que lanza bombas y láseres de barrido en su fosa.</p>
+                                </div>
                             </div>
                         </div>
                     </div>

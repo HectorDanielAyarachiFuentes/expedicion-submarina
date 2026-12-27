@@ -237,34 +237,88 @@ export function actualizarHTMLHUD(ctxData) {
     }
 }
 
-export function poblarSelectorDeNiveles(container, configs, maxNivel, onSelect) {
+function actualizarPreviewNivel(btn) {
+    if (typeof document === 'undefined' || !btn || !btn.dataset) return;
+    const titleEl = document.getElementById('level-preview-title');
+    const objEl = document.getElementById('level-preview-obj');
+    const metaEl = document.getElementById('level-preview-meta');
+    if (titleEl) titleEl.textContent = btn.dataset.nombre || `NIVEL ${btn.dataset.nivel || ''}`;
+    if (objEl) {
+        objEl.textContent = btn.disabled
+            ? 'Nivel bloqueado — supera la fase anterior para acceder.'
+            : (btn.dataset.objetivo || '');
+    }
+    if (metaEl) {
+        metaEl.innerHTML = '';
+        if (btn.dataset.tipo === 'boss') {
+            const bossPill = document.createElement('span');
+            bossPill.className = 'level-meta-pill boss';
+            bossPill.textContent = 'CON JEFE';
+            metaEl.appendChild(bossPill);
+        }
+        const bestScore = Number(btn.dataset.best) || 0;
+        if (bestScore > 0) {
+            const recPill = document.createElement('span');
+            recPill.className = 'level-meta-pill record';
+            recPill.textContent = `RÉCORD: ${bestScore}`;
+            metaEl.appendChild(recPill);
+        }
+    }
+}
+
+export function poblarSelectorDeNiveles(container, configs, maxNivel, onSelect, recordsNivel = {}) {
     if (!container || !Array.isArray(configs)) return;
     container.innerHTML = '';
 
+    let ultimoDesbloqueadoBtn = null;
     configs.forEach((config, index) => {
         const nivelNum = index + 1;
         const btn = document.createElement('button');
         btn.classList.add('levelbtn');
         btn.dataset.nivel = nivelNum;
+        btn.dataset.nombre = config.nombre || `NIVEL ${nivelNum}`;
+        btn.dataset.objetivo = config.objetivo || '';
+        btn.dataset.tipo = config.tipo || 'normal';
+        const best = Number(recordsNivel && recordsNivel[String(nivelNum)]) || 0;
+        btn.dataset.best = String(best);
+        btn.title = `${btn.dataset.nombre} — ${btn.dataset.objetivo}`;
 
         if (nivelNum <= maxNivel) {
-            btn.textContent = nivelNum;
+            const numSpan = document.createElement('span');
+            numSpan.textContent = String(nivelNum);
+            btn.appendChild(numSpan);
+            if (config.tipo === 'boss') {
+                const bossSpan = document.createElement('span');
+                bossSpan.className = 'levelbtn-boss';
+                bossSpan.textContent = 'JEFE';
+                btn.appendChild(bossSpan);
+            }
             btn.onclick = () => {
                 if (typeof onSelect === 'function') onSelect(nivelNum);
             };
+            btn.onmouseenter = () => actualizarPreviewNivel(btn);
+            btn.onfocus = () => actualizarPreviewNivel(btn);
+            ultimoDesbloqueadoBtn = btn;
         } else {
             btn.disabled = true;
+            btn.onmouseenter = () => actualizarPreviewNivel(btn);
         }
         container.appendChild(btn);
     });
+
+    if (ultimoDesbloqueadoBtn) actualizarPreviewNivel(ultimoDesbloqueadoBtn);
 }
 
 export function actualizarSeleccionNivelVisual(container, seleccionadoIndex) {
     if (!container) return;
     const botonesNivel = container.querySelectorAll('.levelbtn:not(:disabled)');
+    let selectedBtn = null;
     botonesNivel.forEach((btn, index) => {
-        btn.classList.toggle('selected', index === seleccionadoIndex);
+        const active = index === seleccionadoIndex;
+        btn.classList.toggle('selected', active);
+        if (active) selectedBtn = btn;
     });
+    if (selectedBtn) actualizarPreviewNivel(selectedBtn);
 }
 
 export function mostrarVistaMenuPrincipal(desdePausa, ctxData) {

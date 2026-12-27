@@ -55,3 +55,75 @@
     content: '🔒';
     font-size: 1.5rem;
 }
+
+.level-preview-card {
+    margin: .5rem auto .75rem;
+    padding: .65rem 1rem;
+    max-width: min(560px, 94%);
+    background: rgba(0, 20, 42, .62);
+    border: 1px solid rgba(var(--accent-blue-rgb), .32);
+    border-left: 4px solid var(--accent-yellow);
+    border-radius: 8px;
+    text-align: left;
+}
+
+.level-preview-title {
+    font-family: var(--font-pixel);
+    font-size: clamp(.68rem, 1.5vw, .84rem);
+    color: var(--accent-yellow);
+    margin-bottom: .25rem;
+}
+
+.level-preview-obj {
+    font-family: var(--font-mono);
+    font-size: clamp(.78rem, 1.6vw, .88rem);
+    color: var(--text-light);
+    opacity: .92;
+}
+
+.level-preview-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .45rem;
+    margin-top: .4rem;
+    font-family: var(--font-pixel);
+    font-size: .56rem;
+}
+
+.level-meta-pill {
+    padding: 3px 7px;
+    border-radius: 999px;
+    background: rgba(var(--accent-blue-rgb), .14);
+    border: 1px solid rgba(var(--accent-blue-rgb), .34);
+    color: var(--accent-blue-light);
+}
+
+.level-meta-pill.boss {
+    background: rgba(255, 92, 92, .16);
+    border-color: rgba(255, 92, 92, .48);
+    color: #ff9c9c;
+}
+
+.level-meta-pill.record {
+    background: rgba(255, 221, 119, .14);
+    border-color: rgba(255, 221, 119, .42);
+    color: var(--accent-yellow);
+}
+
+.levelbtn {
+    position: relative;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.levelbtn-boss {
+    font-size: .42rem;
+    letter-spacing: .3px;
+    color: #ff8e8e;
+    line-height: 1;
+}
+
+.levelbtn.selected .levelbtn-boss,
+.levelbtn:hover:not(:disabled) .levelbtn-boss {
+    color: #4a0808;
+}

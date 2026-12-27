@@ -105,6 +105,7 @@ export function crearEstadoInicialJuego(nivelDeInicio = 1, armaPrevia = 'garra')
         shieldMaxEnergia: 100,
         shieldEnfriamiento: 0,
         shieldHitTimer: 0,
+        damageFlash: 0,
         screenShake: 0,
         cameraZoom: 1.0,
         cameraX: 0,

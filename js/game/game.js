@@ -91,7 +91,8 @@ import {
     warmupWorldRenderer,
     dibujarAnimales,
     dibujarJugadorSubmarino,
-    dibujarEscombrosMundo
+    dibujarEscombrosMundo,
+    dibujarAlertasYFeedback
 } from './renderer.js';
 import { warmupSonar } from './sonar.js';
 import { clamp, lerp, cargarImagen, cargarJson } from './utils.js';
@@ -100,6 +101,8 @@ import {
     getPuntuacionMaxima,
     setPuntuacionMaxima,
     getNivelMaximoAlcanzado,
+    getRecordsNivel,
+    guardarRecordNivel,
     guardarPuntuacionMaxima as _guardarPuntuacionMaxima,
     guardarNivelMaximo as _guardarNivelMaximo
 } from './storage.js';
@@ -474,6 +477,13 @@ export function triggerHudShake(intensity) {
     _triggerHudShake(intensity, estadoJuego, liveHudContainer);
 }
 
+const generarExplosionConSacudida = (x, y, color = '#ff8833', size = 80) => {
+    if (estadoJuego && estadoJuego.enEjecucion && size >= 110) {
+        estadoJuego.screenShake = Math.max(estadoJuego.screenShake, Math.min(12, size * 0.055));
+    }
+    return generarExplosion(x, y, color, size);
+};
+
 export function infligirDanoJugador(cantidad = 1, tipoSonido = 'choque') {
     if (!estadoJuego || !estadoJuego.enEjecucion) return false;
 
@@ -498,6 +508,8 @@ export function infligirDanoJugador(cantidad = 1, tipoSonido = 'choque') {
     if (estadoJuego.vidas > 0) estadoJuego.vidas = Math.max(0, estadoJuego.vidas - cantidad);
     if (estadoJuego.vidas < antes) {
         estadoJuego.animVida = 0.6;
+        estadoJuego.damageFlash = 0.35;
+        estadoJuego.screenShake = Math.max(estadoJuego.screenShake, Math.min(18, 6 + cantidad * 3));
         S.reproducir(tipoSonido);
         S.triggerVibration(300, 1.0, 1.0);
     }
@@ -573,6 +585,9 @@ export const generarAnimal = (esEsbirroJefe = false, tipoForzado = null, overrid
     spawnerGenerarAnimal(esEsbirroJefe, tipoForzado, overrides, direccion);
 
 function disparar() {
+    if (estadoJuego && estadoJuego.enEjecucion && estadoJuego.armaActual === 'escopeta' && estadoJuego.enfriamientoArma <= 0) {
+        estadoJuego.screenShake = Math.max(estadoJuego.screenShake, 4.5);
+    }
     Weapons.disparar({
         estadoJuego, jugador, S, W,
         generarRafagaBurbujasDisparo, generarCasquillo, Levels,
@@ -581,6 +596,9 @@ function disparar() {
 }
 
 function lanzarTorpedo() {
+    if (estadoJuego && estadoJuego.enEjecucion && estadoJuego.enfriamientoTorpedo <= 0) {
+        estadoJuego.screenShake = Math.max(estadoJuego.screenShake, 3.5);
+    }
     Weapons.lanzarTorpedo({
         estadoJuego, jugador, S, generarCasquillo,
         triggerVibration: S.triggerVibration
@@ -729,6 +747,7 @@ function actualizarArmasYHabilidades(dt, vx, vy, len) {
             gatlingState.isDeploying = true;
             gatlingState.isRetracting = false;
         }
+        generarRafagaBurbujasDisparo(jugador.x + jugador.direccion * 28, jugador.y, false);
         S.reproducir('reload');
     }
 
@@ -875,13 +894,14 @@ function actualizar(dt) {
         animales, jugador, estadoJuego, W, H, S, Levels,
         proyectilesEnemigos, particulasBurbujas, spatialGrid, minas: Weapons.minas,
         playerVx: vx + boostVelX, playerVy: vy + boostVelY,
-        infligirDanoJugador, generarExplosion, generarChorroDeAgua,
+        infligirDanoJugador, generarExplosion: generarExplosionConSacudida, generarChorroDeAgua,
         generarBurbujasEmbestidaTiburom, generarGotasSangre, generarBurbujasDeSangre,
         velocidadActual, perderJuego
     });
 
     actualizarProyectilesYRestos(dt);
     estadoJuego.animVida = Math.max(0, estadoJuego.animVida - dt);
+    if (estadoJuego.damageFlash > 0) estadoJuego.damageFlash = Math.max(0, estadoJuego.damageFlash - dt);
 
     if (estadoJuego.levelFlags.clearScreen) {
         limpiarTodosLosAnimales();
@@ -965,7 +985,7 @@ function dibujarParticulas() {
     ctx.restore();
 }
 
-function renderizar() {
+function renderizar(dt = 1 / 60) {
     if (estadoJuego) dibujarFondoParallax();
     if (!ctx) return;
     ctx.clearRect(0, 0, W, H);
@@ -989,7 +1009,7 @@ function renderizar() {
         dibujarJugadorSubmarino(ctx, {
             jugador, estadoJuego, W, H,
             propellerReady, propellerImg, propellerCurrentSpeed, propellerRotation,
-            spriteAncho, spriteAlto, robotEscala
+            spriteAncho, spriteAlto, robotEscala, dt
         });
 
         ctx.save();
@@ -1013,6 +1033,7 @@ function renderizar() {
 
     dibujarSonar();
     dibujarMascaraLuz();
+    dibujarAlertasYFeedback(hud, { estadoJuego, animales, W, H });
     actualizarHTMLHUD();
 }
 
@@ -1067,6 +1088,7 @@ export function perderJuego() {
 }
 
 function mostrarPantallaGameOver() {
+    if (estadoJuego) guardarRecordNivel(estadoJuego.nivel, estadoJuego.puntuacion);
     _mostrarPantallaGameOver({
         estadoJuego, guardarPuntuacionMaxima,
         getPuntuacionMaxima: () => puntuacionMaxima,
@@ -1083,6 +1105,7 @@ function mostrarPantallaGameOver() {
 }
 
 function ganarJuego() {
+    if (estadoJuego) guardarRecordNivel(estadoJuego.nivel, estadoJuego.puntuacion);
     _ganarJuego({
         estadoJuego, Levels,
         setNivelMaximoAlcanzado: (n) => { nivelMaximoAlcanzado = n; },
@@ -1104,6 +1127,7 @@ function comprobarCompletadoNivel() {
     if (!estadoJuego || estadoJuego.faseJuego !== 'playing') return;
     const config = Levels.CONFIG_NIVELES[estadoJuego.nivel - 1];
     if (estadoJuego.valorObjetivoNivel >= config.meta) {
+        guardarRecordNivel(estadoJuego.nivel, estadoJuego.puntuacion);
         guardarNivelMaximo();
         const proximoNivel = estadoJuego.nivel + 1;
         if (proximoNivel > Levels.CONFIG_NIVELES.length) ganarJuego();
@@ -1164,7 +1188,7 @@ function mostrarVistaMenuPrincipal(desdePausa) {
 }
 
 function poblarSelectorDeNiveles() {
-    _poblarSelectorDeNiveles(levelSelectorContainer, Levels.CONFIG_NIVELES, nivelMaximoAlcanzado, iniciarJuego);
+    _poblarSelectorDeNiveles(levelSelectorContainer, Levels.CONFIG_NIVELES, nivelMaximoAlcanzado, iniciarJuego, getRecordsNivel());
 }
 
 function actualizarSeleccionNivelVisual() {
@@ -1247,7 +1271,7 @@ export function gameLoop(t) {
 
         Weapons.updateWeapons({
             dtAjustado, estadoJuego, jugador, animales, escombros, W, H, S, Levels,
-            generarExplosion, generarTrozoBallena, generarGotasSangre, generarParticula,
+            generarExplosion: generarExplosionConSacudida, generarTrozoBallena, generarGotasSangre, generarParticula,
             particulasBurbujas, particulasExplosion, puntosPorRescate, teclas,
             generarCasquillo, triggerVibration: S.triggerVibration, spatialGrid
         });
@@ -1269,7 +1293,7 @@ export function gameLoop(t) {
 
         actualizarLiveHUD();
         actualizarPolvoMarino(dtAjustado);
-        renderizar();
+        renderizar(dtAjustado);
 
         if (creditosState.animarSubmarino) {
             _renderizarSubmarinoBailarin(t, infoAnimCanvas, infoAnimCtx);

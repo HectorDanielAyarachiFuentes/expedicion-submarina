@@ -4,6 +4,8 @@
 //  GESTOR DE AUDIO Y EFECTOS HÁPTICOS (WEB AUDIO SFX + RESPALDO HTML5)
 // =================================================================================
 
+import { getAudioSilenciado, setAudioSilenciado } from './storage.js';
+
 export const THEME_SONG = 'canciones/dulcehermosa.mp3';
 export const GAME_PLAYLIST = [
     'canciones/Abismo_de_Acero.mp3',
@@ -17,7 +19,7 @@ export const S = (function () {
     let creado = false;
     const a = {};
     const bufferPorRuta = Object.create(null);
-    let _silenciado = false;
+    let _silenciado = getAudioSilenciado();
     let musicaActual = null;
     let audioCtx = null;
     let masterSfxGain = null;
@@ -184,6 +186,7 @@ export const S = (function () {
                     volume = 0.5;
                 }
                 el.volume = volume;
+                el.muted = _silenciado;
                 el.addEventListener('error', function () {
                     console.error(`Error al cargar el audio: ${el.src}`);
                 });
@@ -324,6 +327,7 @@ export const S = (function () {
             try { a[k].element.muted = !!m; } catch (e) { }
         }
         _silenciado = !!m;
+        setAudioSilenciado(_silenciado);
         if (masterSfxGain) {
             masterSfxGain.gain.value = _silenciado ? 0 : 1;
         }

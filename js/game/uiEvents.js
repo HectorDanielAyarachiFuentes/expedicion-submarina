@@ -6,6 +6,72 @@
 
 import { S } from './audio.js';
 import { CLAVE_NIVEL_MAX } from './storage.js';
+import {
+    sharkListo, sharkImg, SHARK_SPRITE_DATA,
+    orcaListo, orcaImg, ORCA_SPRITE_DATA,
+    whaleListo, whaleImg, WHALE_SPRITE_DATA,
+    mierdeiListo, mierdeiImg, MIERDEI_SPRITE_DATA,
+    criaturasListas, criaturasImg, cFrameAncho, cFrameAlto
+} from './assets.js';
+
+function dibujarMiniaturaBestiario(thumb) {
+    const tCtx = thumb && typeof thumb.getContext === 'function' ? thumb.getContext('2d') : null;
+    if (!tCtx) return;
+    const w = thumb.width || 96;
+    const h = thumb.height || 64;
+    tCtx.clearRect(0, 0, w, h);
+    tCtx.imageSmoothingEnabled = false;
+
+    const tipo = thumb.dataset ? thumb.dataset.bestiary : '';
+    let img = null, rect = null;
+    if (tipo === 'shark' && sharkListo && SHARK_SPRITE_DATA) {
+        img = sharkImg; rect = SHARK_SPRITE_DATA.frames[0].rect;
+    } else if (tipo === 'orca' && orcaListo && ORCA_SPRITE_DATA) {
+        img = orcaImg; rect = ORCA_SPRITE_DATA.frames[0].rect;
+    } else if (tipo === 'whale' && whaleListo && WHALE_SPRITE_DATA) {
+        img = whaleImg; rect = WHALE_SPRITE_DATA.frames[0].rect;
+    } else if (tipo === 'mierdei' && mierdeiListo && MIERDEI_SPRITE_DATA) {
+        img = mierdeiImg; rect = MIERDEI_SPRITE_DATA.frames[0].rect;
+    } else if (tipo === 'fish' && criaturasListas && criaturasImg && cFrameAncho > 0) {
+        const size = Math.min(w, h) * 0.8;
+        tCtx.drawImage(criaturasImg, 0, 0, cFrameAncho, cFrameAlto, (w - size) / 2, (h - size) / 2, size, size);
+        return;
+    } else if (tipo === 'kraken') {
+        tCtx.save();
+        tCtx.translate(w / 2, h / 2 - 2);
+        tCtx.fillStyle = '#6c18b8';
+        tCtx.strokeStyle = '#18062a';
+        tCtx.lineWidth = 2;
+        tCtx.beginPath();
+        tCtx.arc(0, 0, 15, Math.PI, 0);
+        tCtx.lineTo(14, 14);
+        tCtx.lineTo(6, 8);
+        tCtx.lineTo(0, 16);
+        tCtx.lineTo(-6, 8);
+        tCtx.lineTo(-14, 14);
+        tCtx.closePath();
+        tCtx.fill();
+        tCtx.stroke();
+        tCtx.fillStyle = '#ffdd55';
+        tCtx.fillRect(-7, -3, 4, 4);
+        tCtx.fillRect(3, -3, 4, 4);
+        tCtx.restore();
+        return;
+    }
+
+    if (img && rect && rect.w > 0 && rect.h > 0) {
+        const esc = Math.min((w - 10) / rect.w, (h - 10) / rect.h);
+        const dw = Math.round(rect.w * esc);
+        const dh = Math.round(rect.h * esc);
+        tCtx.drawImage(img, rect.x, rect.y, rect.w, rect.h, Math.round((w - dw) / 2), Math.round((h - dh) / 2), dw, dh);
+    }
+}
+
+function renderizarBestiario() {
+    if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return;
+    const thumbs = document.querySelectorAll('.bestiary-thumb');
+    thumbs.forEach(dibujarMiniaturaBestiario);
+}
 
 export function inicializarEventosUI(getContext, { setGamepadConectado, setPrevGamepadButtons }) {
     const ctxData = getContext();
@@ -127,6 +193,7 @@ export function inicializarEventosUI(getContext, { setGamepadConectado, setPrevG
             S.reproducir('theme_main');
             if (infoOverlay) infoOverlay.style.display = 'grid';
             if (gameplayHints) gameplayHints.classList.remove('visible');
+            renderizarBestiario();
 
             const creatorPic = document.getElementById('creator-pic');
             if (creatorPic && credits && Array.isArray(credits.a_creditos_imagenes)) {
@@ -312,6 +379,7 @@ export function inicializarEventosUI(getContext, { setGamepadConectado, setPrevG
             tab.classList.add('active');
             const targetPanel = document.getElementById(`tab-${tab.dataset.tab}`);
             if (targetPanel) targetPanel.classList.add('active');
+            if (tab.dataset.tab === 'bestiary') renderizarBestiario();
         });
     });
 }

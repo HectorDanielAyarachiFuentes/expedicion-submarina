@@ -344,7 +344,8 @@ export function dibujarJugadorSubmarino(ctx, ctxData) {
         propellerRotation,
         spriteAncho,
         spriteAlto,
-        robotEscala
+        robotEscala,
+        dt = 1 / 60
     } = ctxData;
 
     if (!ctx || !jugador || !estadoJuego || !estadoJuego.enEjecucion) return;
@@ -394,10 +395,10 @@ export function dibujarJugadorSubmarino(ctx, ctxData) {
     }
 
     if (!estadoJuego.juegoPausadoPorDesconexion && !estadoJuego.juegoPausadoPorConexionMando) {
-        jugador.timerFrame += 1 / 60;
-        if (jugador.timerFrame > 0.05) {
+        jugador.timerFrame += dt;
+        while (jugador.timerFrame >= 0.05) {
             jugador.frame = jugador.frame + 1;
-            jugador.timerFrame = 0;
+            jugador.timerFrame -= 0.05;
         }
     }
     dibujarHector(ctx, 0, 0, robotEscala, jugador.frame);
@@ -614,5 +615,110 @@ export function dibujarEscombrosMundo(ctx, ctxData) {
             ctx.fill();
         }
         ctx.restore();
+    }
+}
+
+let _hudOverlayDirty = false;
+let _damageGrad = null;
+let _damageGradW = 0;
+let _damageGradH = 0;
+
+function dibujarMarcadorPeligro(hudCtx, sx, sy, angle, color, pulse) {
+    hudCtx.save();
+    hudCtx.translate(sx, sy);
+    hudCtx.rotate(angle);
+    hudCtx.globalAlpha = pulse;
+    hudCtx.fillStyle = color;
+    hudCtx.strokeStyle = '#07111f';
+    hudCtx.lineWidth = 2;
+    hudCtx.beginPath();
+    hudCtx.moveTo(11, 0);
+    hudCtx.lineTo(-7, -8);
+    hudCtx.lineTo(-3, 0);
+    hudCtx.lineTo(-7, 8);
+    hudCtx.closePath();
+    hudCtx.fill();
+    hudCtx.stroke();
+    hudCtx.restore();
+}
+
+/**
+ * Renderiza indicadores de peligro fuera de pantalla y destello de daño en hudCanvas (Zero-GC).
+ */
+export function dibujarAlertasYFeedback(hudCtx, ctxData) {
+    if (!hudCtx || !ctxData) return;
+    const { estadoJuego, animales, W, H } = ctxData;
+
+    if (!estadoJuego || !estadoJuego.enEjecucion) {
+        if (_hudOverlayDirty) {
+            hudCtx.clearRect(0, 0, W, H);
+            _hudOverlayDirty = false;
+        }
+        return;
+    }
+
+    const hayDamage = estadoJuego.damageFlash > 0.01;
+    const usaCamera = estadoJuego.levelFlags && estadoJuego.levelFlags.scrollBackground !== false;
+    const camX = usaCamera ? (estadoJuego.cameraX || 0) : 0;
+    const camY = usaCamera ? (estadoJuego.cameraY || 0) : 0;
+    const margin = 24;
+    const pulse = 0.65 + 0.35 * Math.sin(estadoJuego.tiempoTranscurrido * 14);
+
+    if (_hudOverlayDirty) {
+        hudCtx.clearRect(0, 0, W, H);
+        _hudOverlayDirty = false;
+    }
+
+    if (hayDamage) {
+        _hudOverlayDirty = true;
+        if (!_damageGrad || _damageGradW !== W || _damageGradH !== H) {
+            const outerR = Math.hypot(W, H) * 0.52;
+            const innerR = outerR * 0.45;
+            _damageGrad = hudCtx.createRadialGradient(W * 0.5, H * 0.5, innerR, W * 0.5, H * 0.5, outerR);
+            _damageGrad.addColorStop(0, 'rgba(255, 35, 55, 0)');
+            _damageGrad.addColorStop(1, 'rgba(255, 35, 55, 0.52)');
+            _damageGradW = W;
+            _damageGradH = H;
+        }
+        hudCtx.save();
+        hudCtx.globalAlpha = clamp(estadoJuego.damageFlash * 2.2, 0, 1);
+        hudCtx.fillStyle = _damageGrad;
+        hudCtx.fillRect(0, 0, W, H);
+        hudCtx.restore();
+    }
+
+    if (Array.isArray(animales)) {
+        for (let i = 0; i < animales.length; i++) {
+            const a = animales[i];
+            if (!a) continue;
+            const esTiburonPeligro = a.tipo === 'shark' && (a.sharkState === 'telegrafia' || a.sharkState === 'embestida');
+            const esOrcaPeligro = a.tipo === 'orca' && a.faseCerco === 'embestida_cerco';
+            if (!esTiburonPeligro && !esOrcaPeligro) continue;
+
+            const rx = a.x - camX;
+            const ry = a.y - camY;
+            if (rx >= -10 && rx <= W + 10 && ry >= -10 && ry <= H + 10) continue;
+            if (rx < -720 || rx > W + 720) continue;
+
+            const sx = clamp(rx, margin, W - margin);
+            const sy = clamp(ry, margin + 45, H - margin);
+            const ang = Math.atan2(ry - sy, rx - sx);
+            const col = a.sharkState === 'embestida' ? '#ff3b5c' : '#ffaa33';
+            dibujarMarcadorPeligro(hudCtx, sx, sy, ang, col, pulse);
+            _hudOverlayDirty = true;
+        }
+    }
+
+    const jefe = estadoJuego.jefe;
+    if (jefe && jefe.hp > 0) {
+        const jx = jefe.x - camX;
+        const jy = jefe.y - camY;
+        if (jx < -20 || jx > W + 20 || jy < -20 || jy > H + 20) {
+            const sx = clamp(jx, margin, W - margin);
+            const sy = clamp(jy, margin + 45, H - margin);
+            const ang = Math.atan2(jy - sy, jx - sx);
+            dibujarMarcadorPeligro(hudCtx, sx, sy, ang, '#ff4dff', pulse);
+            _hudOverlayDirty = true;
+        }
     }
 }
