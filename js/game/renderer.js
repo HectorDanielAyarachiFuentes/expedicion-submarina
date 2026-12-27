@@ -202,7 +202,12 @@ function dibujarSpriteAnimado(ctx, img, spriteData, a, barW, barH, barY, barColo
     const { x: sx, y: sy, w: sWidth, h: sHeight } = frameData.rect;
     const dHeight = a.w / (sWidth / sHeight);
     ctx.imageSmoothingEnabled = false;
-    if (a.vx > 0) ctx.scale(-1, 1);
+    const facing = a.dirVisual !== undefined ? a.dirVisual : (a.vx > 0 ? 1 : -1);
+    if (facing > 0) ctx.scale(-1, 1);
+    if (a.pitchVisual) ctx.rotate(a.pitchVisual);
+    if (a.swimScaleX !== undefined && a.swimScaleX !== 1) {
+        ctx.scale(a.swimScaleX, a.swimScaleY !== undefined ? a.swimScaleY : 1);
+    }
     const dx = Math.round(-a.w / 2);
     const dy = Math.round(-dHeight / 2);
 
@@ -247,7 +252,7 @@ export function dibujarAnimales(ctx, ctxData) {
             continue;
         }
 
-        const offsetFlotante = Math.sin(Math.PI * estadoJuego.tiempoTranscurrido * 0.8 + a.semillaFase) * 8;
+        const offsetFlotante = Math.sin(estadoJuego.tiempoTranscurrido * 1.25 + a.semillaFase) * 5.0;
         ctx.save();
 
         if (a.tipo === 'baby_whale') {
@@ -290,12 +295,24 @@ export function dibujarAnimales(ctx, ctxData) {
             }
         } else {
             const tint = TINTES_CRIATURA[a.tipo] || null;
+            if (a.tipo === 'disparador' && a.hp < a.maxHp) {
+                const hpRatio = a.hp / a.maxHp;
+                const barColor = hpRatio > 0.5 ? '#5cff5c' : (hpRatio > 0.2 ? '#ffc95c' : '#ff5c5c');
+                dibujarBarraSalud(ctx, a.x - 30, a.y + offsetFlotante - a.h / 2 - 15, 60, 5, hpRatio, barColor);
+            }
             if (criaturasListas && cFilas > 0) {
                 const sx = (a.frame % 2) * cFrameAncho;
                 const sy = (a.fila % cFilas) * cFrameAlto;
+                ctx.translate(a.x, a.y + offsetFlotante);
+                const facing = a.dirVisual !== undefined ? a.dirVisual : (a.vx > 0 ? 1 : -1);
+                if (facing > 0) ctx.scale(-1, 1);
+                if (a.pitchVisual) ctx.rotate(a.pitchVisual);
+                if (a.swimScaleX !== undefined && a.swimScaleX !== 1) {
+                    ctx.scale(a.swimScaleX, a.swimScaleY !== undefined ? a.swimScaleY : 1);
+                }
                 ctx.imageSmoothingEnabled = false;
-                const dx = Math.round(a.x - a.w / 2);
-                const dy = Math.round(a.y + offsetFlotante - a.h / 2);
+                const dx = Math.round(-a.w / 2);
+                const dy = Math.round(-a.h / 2);
                 if (tint) {
                     dibujarSpriteConTinte(ctx, criaturasImg, sx, sy, cFrameAncho, cFrameAlto, dx, dy, a.w, a.h, tint);
                 } else {
@@ -306,12 +323,6 @@ export function dibujarAnimales(ctx, ctxData) {
                 ctx.beginPath();
                 ctx.arc(a.x, a.y + offsetFlotante, a.r, 0, Math.PI * 2);
                 ctx.fill();
-            }
-
-            if (a.tipo === 'disparador' && a.hp < a.maxHp) {
-                const hpRatio = a.hp / a.maxHp;
-                const barColor = hpRatio > 0.5 ? '#5cff5c' : (hpRatio > 0.2 ? '#ffc95c' : '#ff5c5c');
-                dibujarBarraSalud(ctx, a.x - 30, a.y + offsetFlotante - a.h / 2 - 15, 60, 5, hpRatio, barColor);
             }
         }
         ctx.restore();

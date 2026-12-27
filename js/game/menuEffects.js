@@ -6,6 +6,7 @@
 
 import { lerp } from './utils.js';
 import { S } from './audio.js';
+import { actualizarDinamicaVisualCriatura } from './creatures/behaviors.js';
 import * as Weapons from './armas/weapons.js';
 import {
     particulasBurbujas,
@@ -46,15 +47,18 @@ export function actualizarCriaturasMenu(dt, ctxData) {
     const { estadoJuego, animales, H, modoSuperposicion, iniciando, generarAnimal } = ctxData;
     if (!estadoJuego) return;
 
+    const t = estadoJuego.tiempoTranscurrido;
     for (let i = animales.length - 1; i >= 0; i--) {
         const a = animales[i];
         if (a.isChaser) continue;
 
+        a.vy = lerp(a.vy || 0, Math.sin(t * 1.05 + a.semillaFase) * 24, Math.min(1, dt * 2.5));
         a.x += a.vx * dt;
-        a.y += Math.sin(estadoJuego.tiempoTranscurrido * 2 + a.semillaFase) * 40 * dt;
+        a.y += a.vy * dt;
 
         if (a.tipo === 'whale') {
-            avanzarFrame(a, dt, WHALE_ANIMATION_SPEED, WHALE_SPRITE_DATA);
+            actualizarDinamicaVisualCriatura(a, dt, t, 0.14, 1.3, 0.012);
+            avanzarFrame(a, dt * 0.85, WHALE_ANIMATION_SPEED, WHALE_SPRITE_DATA);
             if (Math.random() < 0.25) {
                 generarParticula(particulasBurbujas, {
                     x: a.x + a.w / 2.5,
@@ -67,7 +71,8 @@ export function actualizarCriaturasMenu(dt, ctxData) {
                 });
             }
         } else if (a.tipo === 'baby_whale') {
-            avanzarFrame(a, dt, BABYWHALE_ANIMATION_SPEED, BABYWHALE_SPRITE_DATA);
+            actualizarDinamicaVisualCriatura(a, dt, t, 0.18, 1.6, 0.013);
+            avanzarFrame(a, dt * 0.9, BABYWHALE_ANIMATION_SPEED, BABYWHALE_SPRITE_DATA);
             if (Math.random() < 0.2) {
                 generarParticula(particulasBurbujas, {
                     x: a.x + a.w / 2.2,
@@ -80,6 +85,8 @@ export function actualizarCriaturasMenu(dt, ctxData) {
                 });
             }
         } else if (a.tipo === 'orca') {
+            actualizarDinamicaVisualCriatura(a, dt, t, 0.22, 1.8, 0.014);
+            avanzarFrame(a, dt * 0.9, ORCA_ANIMATION_SPEED, ORCA_SPRITE_DATA);
             if (Math.random() < 0.25) {
                 generarParticula(particulasBurbujas, {
                     x: a.x + a.w / 2,
@@ -92,7 +99,8 @@ export function actualizarCriaturasMenu(dt, ctxData) {
                 });
             }
         } else if (a.tipo === 'shark') {
-            avanzarFrame(a, dt, SHARK_ANIMATION_SPEED, SHARK_SPRITE_DATA);
+            actualizarDinamicaVisualCriatura(a, dt, t, 0.24, 1.9, 0.014);
+            avanzarFrame(a, dt * 0.9, SHARK_ANIMATION_SPEED, SHARK_SPRITE_DATA);
             if (Math.random() < 0.1) {
                 generarParticula(particulasBurbujas, {
                     x: a.x + a.w / 2,
@@ -105,8 +113,9 @@ export function actualizarCriaturasMenu(dt, ctxData) {
                 });
             }
         } else {
+            actualizarDinamicaVisualCriatura(a, dt, t, 0.20, 1.9, 0.017);
             a.timerFrame += dt;
-            if (a.timerFrame >= 0.2) { a.timerFrame -= 0.2; a.frame ^= 1; }
+            if (a.timerFrame >= 0.22) { a.timerFrame -= 0.22; a.frame ^= 1; }
             if (Math.random() < 0.15) {
                 generarParticula(particulasBurbujas, {
                     x: a.x + a.w / 2,
@@ -211,12 +220,16 @@ export function actualizarAnimacionMenu(dt, ctxData) {
         }
     }
 
+    const tMenu = estadoJuego ? estadoJuego.tiempoTranscurrido : 0;
     for (const shark of menuFlyBy.chasingSharks) {
+        const prevY = shark.y;
         shark.x += shark.vx * dt;
-        shark.y = lerp(shark.y, menuFlyBy.y, dt * 2.0);
+        shark.y = lerp(shark.y, menuFlyBy.y, dt * 1.4);
+        if (dt > 0.0001) shark.vy = lerp(shark.vy || 0, (shark.y - prevY) / dt, Math.min(1, dt * 4.0));
+        actualizarDinamicaVisualCriatura(shark, dt, tMenu, 0.26, 2.2, 0.016);
         const animSpeed = shark.tipo === 'orca' ? ORCA_ANIMATION_SPEED : SHARK_ANIMATION_SPEED;
         const spriteData = shark.tipo === 'orca' ? ORCA_SPRITE_DATA : SHARK_SPRITE_DATA;
-        avanzarFrame(shark, dt, animSpeed, spriteData);
+        avanzarFrame(shark, dt * 1.25, animSpeed, spriteData);
 
         if (shark.tipo === 'orca' && Math.random() < 0.2) {
             generarParticula(particulasBurbujas, {
