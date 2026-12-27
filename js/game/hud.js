@@ -159,13 +159,22 @@ export function actualizarHTMLHUD(ctxData) {
     }
 
     // --- Arma ---
-    const armaTexto = `${(s.armaActual || 'normal').toUpperCase()} ${s.enfriamientoArma > 0 ? '(RECARGA)' : '(LISTA)'}`;
+    const armaNombre = s.armaActual || 'garra';
+    const armaTexto = `${armaNombre.toUpperCase()} ${s.enfriamientoArma > 0 ? '(RECARGA)' : '(LISTA)'}`;
     if (armaTexto !== s._prevArma && statWeaponValue) {
         statWeaponValue.textContent = armaTexto;
         statWeaponValue.className = `stat-value weapon-status ${s.enfriamientoArma > 0 ? 'reloading' : 'ready'}`;
         if (s.armaCambiandoTimer > 0) statWeaponValue.style.animation = 'weaponChangeAnim 0.3s forwards';
         else statWeaponValue.style.animation = 'none';
         s._prevArma = armaTexto;
+    }
+    if (armaNombre !== s._prevTouchArma && typeof document !== 'undefined') {
+        const badgeEl = document.getElementById('mbtn-weapon-badge');
+        if (badgeEl) {
+            const etiquetas = { garra: 'GARRA', escopeta: 'ESCOP', gatling: 'GATL', laser: 'LÁSER', mina: 'MINA' };
+            badgeEl.textContent = etiquetas[armaNombre] || armaNombre.toUpperCase().slice(0, 5);
+        }
+        s._prevTouchArma = armaNombre;
     }
 
     // --- Torpedo ---

@@ -87,6 +87,7 @@ export function inicializarEventosUI(getContext, { setGamepadConectado, setPrevG
         backToMainBtn,
         pauseBtn,
         muteBtn,
+        touchBtn,
         infoBtn,
         infoOverlay,
         cheatBtn,
@@ -177,6 +178,15 @@ export function inicializarEventosUI(getContext, { setGamepadConectado, setPrevG
             S.alternarSilenciado();
             const current = getContext();
             if (typeof current.actualizarIconos === 'function') current.actualizarIconos();
+        };
+    }
+
+    if (touchBtn) {
+        touchBtn.onclick = function () {
+            const current = getContext();
+            if (typeof current.alternarControlesTactiles === 'function') {
+                current.alternarControlesTactiles();
+            }
         };
     }
 

@@ -9,8 +9,45 @@ import { clamp, lerp } from './utils.js';
 let _fxSpritesReady = false;
 let _coneClearSprite = null;
 let _coneGlowSprite = null;
+let _coneCoreSprite = null;
+let _coneRaySprite = null;
 let _radialCutSprite = null;
 let _radialFlareSprite = null;
+
+let _lightMaskCanvas = null;
+let _lightMaskCtx = null;
+let _beamMaskCanvas = null;
+let _beamMaskCtx = null;
+let _maskBufW = 0;
+let _maskBufH = 0;
+
+// Buffer plano reutilizable para sombras proyectadas sin asignaciones por frame (máx 64 oclusores x 12 floats)
+const MAX_SHADOW_OCCLUDERS = 64;
+const _shadowData = new Float32Array(MAX_SHADOW_OCCLUDERS * 12);
+let _shadowCount = 0;
+
+function asegurarBuffersLuz(bufW, bufH) {
+    if (typeof document === 'undefined' || typeof document.createElement !== 'function') return false;
+    if (!_lightMaskCanvas) {
+        const a = crearFxCanvas(bufW, bufH);
+        const b = crearFxCanvas(bufW, bufH);
+        if (!a || !b) return false;
+        _lightMaskCanvas = a.canvas;
+        _lightMaskCtx = a.ctx;
+        _beamMaskCanvas = b.canvas;
+        _beamMaskCtx = b.ctx;
+        _maskBufW = bufW;
+        _maskBufH = bufH;
+    } else if (_maskBufW !== bufW || _maskBufH !== bufH) {
+        _lightMaskCanvas.width = bufW;
+        _lightMaskCanvas.height = bufH;
+        _beamMaskCanvas.width = bufW;
+        _beamMaskCanvas.height = bufH;
+        _maskBufW = bufW;
+        _maskBufH = bufH;
+    }
+    return true;
+}
 
 function crearFxCanvas(w, h) {
     if (typeof document === 'undefined' || typeof document.createElement !== 'function') return null;
@@ -23,51 +60,80 @@ function crearFxCanvas(w, h) {
     return { canvas: c, ctx: g };
 }
 
+function crearConoVolumetrico(w, h, stops, verticalSpan = 1.0, startHalfPx = 0) {
+    const aux = crearFxCanvas(w, h);
+    if (!aux) return null;
+    const { canvas, ctx: gCtx } = aux;
+    const cy = h * 0.5;
+    const halfSpan = cy * verticalSpan;
+    const maxEdge = Math.max(halfSpan, startHalfPx, 1);
+
+    if (typeof gCtx.createRadialGradient === 'function') {
+        const g = gCtx.createRadialGradient(0, cy, 0, 0, cy, w);
+        for (let i = 0; i < stops.length; i++) {
+            g.addColorStop(stops[i][0], stops[i][1]);
+        }
+        gCtx.fillStyle = g;
+    } else {
+        gCtx.fillStyle = stops[0][1];
+    }
+
+    gCtx.beginPath();
+    gCtx.moveTo(0, cy - startHalfPx);
+    gCtx.lineTo(w, cy - halfSpan);
+    gCtx.lineTo(w, cy + halfSpan);
+    if (startHalfPx > 0) gCtx.lineTo(0, cy + startHalfPx);
+    gCtx.closePath();
+    gCtx.fill();
+
+    // Suavizar los bordes superior e inferior del cono para evitar líneas duras
+    if (typeof gCtx.createLinearGradient === 'function') {
+        gCtx.save();
+        gCtx.globalCompositeOperation = 'destination-in';
+        const vg = gCtx.createLinearGradient(0, cy - maxEdge, 0, cy + maxEdge);
+        vg.addColorStop(0.00, 'rgba(255,255,255,0)');
+        vg.addColorStop(0.20, 'rgba(255,255,255,0.68)');
+        vg.addColorStop(0.50, 'rgba(255,255,255,1)');
+        vg.addColorStop(0.80, 'rgba(255,255,255,0.68)');
+        vg.addColorStop(1.00, 'rgba(255,255,255,0)');
+        gCtx.fillStyle = vg;
+        gCtx.fillRect(0, 0, w, h);
+        gCtx.restore();
+    }
+    return canvas;
+}
+
 function asegurarSpritesLuz() {
     if (_fxSpritesReady) return;
     _fxSpritesReady = true;
 
-    const clearAux = crearFxCanvas(256, 128);
-    if (clearAux) {
-        const { canvas, ctx: gCtx } = clearAux;
-        if (typeof gCtx.createLinearGradient === 'function') {
-            const g = gCtx.createLinearGradient(0, 64, 256, 64);
-            g.addColorStop(0.00, 'rgba(255,255,255,1.0)');
-            g.addColorStop(0.45, 'rgba(255,255,255,0.5)');
-            g.addColorStop(1.00, 'rgba(255,255,255,0.0)');
-            gCtx.fillStyle = g;
-        } else {
-            gCtx.fillStyle = 'rgba(255,255,255,0.5)';
-        }
-        gCtx.beginPath();
-        gCtx.moveTo(0, 64);
-        gCtx.lineTo(256, 0);
-        gCtx.lineTo(256, 128);
-        gCtx.closePath();
-        gCtx.fill();
-        _coneClearSprite = canvas;
-    }
+    _coneClearSprite = crearConoVolumetrico(256, 128, [
+        [0.00, 'rgba(255,255,255,1.0)'],
+        [0.45, 'rgba(255,255,255,0.62)'],
+        [0.80, 'rgba(255,255,255,0.18)'],
+        [1.00, 'rgba(255,255,255,0.0)']
+    ], 1.0);
 
-    const glowAux = crearFxCanvas(256, 128);
-    if (glowAux) {
-        const { canvas, ctx: gCtx } = glowAux;
-        if (typeof gCtx.createLinearGradient === 'function') {
-            const g = gCtx.createLinearGradient(0, 64, 256, 64);
-            g.addColorStop(0.00, 'rgba(200,220,255,0.16)');
-            g.addColorStop(0.60, 'rgba(200,220,255,0.06)');
-            g.addColorStop(1.00, 'rgba(200,220,255,0.00)');
-            gCtx.fillStyle = g;
-        } else {
-            gCtx.fillStyle = 'rgba(200,220,255,0.10)';
-        }
-        gCtx.beginPath();
-        gCtx.moveTo(0, 64);
-        gCtx.lineTo(256, 0);
-        gCtx.lineTo(256, 128);
-        gCtx.closePath();
-        gCtx.fill();
-        _coneGlowSprite = canvas;
-    }
+    _coneGlowSprite = crearConoVolumetrico(256, 128, [
+        [0.00, 'rgba(180,225,255,0.22)'],
+        [0.45, 'rgba(180,225,255,0.10)'],
+        [0.82, 'rgba(180,225,255,0.03)'],
+        [1.00, 'rgba(180,225,255,0.0)']
+    ], 1.0);
+
+    _coneCoreSprite = crearConoVolumetrico(256, 128, [
+        [0.00, 'rgba(255,250,218,0.18)'],
+        [0.35, 'rgba(218,244,255,0.075)'],
+        [0.75, 'rgba(195,235,255,0.015)'],
+        [1.00, 'rgba(195,235,255,0.0)']
+    ], 0.56);
+
+    _coneRaySprite = crearConoVolumetrico(256, 20, [
+        [0.00, 'rgba(215,240,255,0.14)'],
+        [0.40, 'rgba(200,234,255,0.085)'],
+        [0.78, 'rgba(185,228,255,0.028)'],
+        [1.00, 'rgba(185,228,255,0.0)']
+    ], 0.52, 1.5);
 
     const cutAux = crearFxCanvas(128, 128);
     if (cutAux) {
@@ -218,11 +284,181 @@ export function dibujarFondoParallax(ctxData) {
     }
 }
 
+function registrarOclusorSombra(sx, sy, er, ax, ay, ux, uy, vx, vy, L, tanTheta) {
+    if (_shadowCount >= MAX_SHADOW_OCCLUDERS) return;
+    const dx = sx - ax;
+    const dy = sy - ay;
+    const dot = dx * ux + dy * uy;
+    const perpBeam = Math.abs(dx * vx + dy * vy);
+    const sr = clamp(er * 0.42, 7, 54);
+    if (dot <= 18 || dot > L * 0.92) return;
+    if (perpBeam > dot * tanTheta + sr * 0.95) return;
+
+    const dist = Math.hypot(dx, dy);
+    if (dist <= sr + 6) return;
+    const rux = dx / dist;
+    const ruy = dy / dist;
+    const pxN = -ruy;
+    const pyN = rux;
+
+    // Empieza ligeramente detrás de la criatura para no oscurecer su silueta
+    const cx = sx + rux * (sr * 0.55);
+    const cy = sy + ruy * (sr * 0.55);
+    const e1x = cx + pxN * (sr * 0.88);
+    const e1y = cy + pyN * (sr * 0.88);
+    const e2x = cx - pxN * (sr * 0.88);
+    const e2y = cy - pyN * (sr * 0.88);
+
+    const farLen = L * 1.05;
+    const p1dx = e1x - ax, p1dy = e1y - ay;
+    const p1d = Math.hypot(p1dx, p1dy) || 1;
+    const p2dx = e2x - ax, p2dy = e2y - ay;
+    const p2d = Math.hypot(p2dx, p2dy) || 1;
+
+    const penSr = sr * 1.55;
+    const pe1x = cx + pxN * penSr, pe1y = cy + pyN * penSr;
+    const pe2x = cx - pxN * penSr, pe2y = cy - pyN * penSr;
+    const pp1dx = pe1x - ax, pp1dy = pe1y - ay;
+    const pp1d = Math.hypot(pp1dx, pp1dy) || 1;
+    const pp2dx = pe2x - ax, pp2dy = pe2y - ay;
+    const pp2d = Math.hypot(pp2dx, pp2dy) || 1;
+
+    const base = _shadowCount * 12;
+    _shadowData[base + 0] = e1x;
+    _shadowData[base + 1] = e1y;
+    _shadowData[base + 2] = ax + (p1dx / p1d) * farLen;
+    _shadowData[base + 3] = ay + (p1dy / p1d) * farLen;
+    _shadowData[base + 4] = ax + (p2dx / p2d) * farLen;
+    _shadowData[base + 5] = ay + (p2dy / p2d) * farLen;
+    _shadowData[base + 6] = e2x;
+    _shadowData[base + 7] = e2y;
+    _shadowData[base + 8] = ax + (pp1dx / pp1d) * farLen;
+    _shadowData[base + 9] = ay + (pp1dy / pp1d) * farLen;
+    _shadowData[base + 10] = ax + (pp2dx / pp2d) * farLen;
+    _shadowData[base + 11] = ay + (pp2dy / pp2d) * farLen;
+    _shadowCount++;
+}
+
+function pintarSombrasConDesvanecido(targetCtx, ax, ay, endx, endy) {
+    if (_shadowCount <= 0) return;
+    targetCtx.save();
+
+    // Penumbra suave que se disuelve en el agua antes de llegar al borde del cono
+    if (typeof targetCtx.createLinearGradient === 'function') {
+        const pg = targetCtx.createLinearGradient(ax, ay, endx, endy);
+        pg.addColorStop(0.00, 'rgba(0,0,0,0.40)');
+        pg.addColorStop(0.60, 'rgba(0,0,0,0.22)');
+        pg.addColorStop(0.95, 'rgba(0,0,0,0.0)');
+        targetCtx.fillStyle = pg;
+    } else {
+        targetCtx.fillStyle = 'rgba(0,0,0,0.35)';
+    }
+    targetCtx.beginPath();
+    for (let i = 0; i < _shadowCount; i++) {
+        const b = i * 12;
+        targetCtx.moveTo(_shadowData[b + 0], _shadowData[b + 1]);
+        targetCtx.lineTo(_shadowData[b + 8], _shadowData[b + 9]);
+        targetCtx.lineTo(_shadowData[b + 10], _shadowData[b + 11]);
+        targetCtx.lineTo(_shadowData[b + 6], _shadowData[b + 7]);
+        targetCtx.closePath();
+    }
+    targetCtx.fill();
+
+    // Núcleo de sombra proporcional que también se difumina al alejarse
+    if (typeof targetCtx.createLinearGradient === 'function') {
+        const ug = targetCtx.createLinearGradient(ax, ay, endx, endy);
+        ug.addColorStop(0.00, 'rgba(0,0,0,0.75)');
+        ug.addColorStop(0.55, 'rgba(0,0,0,0.42)');
+        ug.addColorStop(0.95, 'rgba(0,0,0,0.0)');
+        targetCtx.fillStyle = ug;
+    } else {
+        targetCtx.fillStyle = 'rgba(0,0,0,0.65)';
+    }
+    targetCtx.beginPath();
+    for (let i = 0; i < _shadowCount; i++) {
+        const b = i * 12;
+        targetCtx.moveTo(_shadowData[b + 0], _shadowData[b + 1]);
+        targetCtx.lineTo(_shadowData[b + 2], _shadowData[b + 3]);
+        targetCtx.lineTo(_shadowData[b + 4], _shadowData[b + 5]);
+        targetCtx.lineTo(_shadowData[b + 6], _shadowData[b + 7]);
+        targetCtx.closePath();
+    }
+    targetCtx.fill();
+    targetCtx.restore();
+}
+
+function dibujarMotasEnCono(targetCtx, particulasPolvoMarino, ax, ay, ux, uy, vx, vy, L, tanTheta) {
+    if (!Array.isArray(particulasPolvoMarino) || particulasPolvoMarino.length === 0) return;
+    targetCtx.save();
+    targetCtx.globalCompositeOperation = 'lighter';
+    targetCtx.fillStyle = '#ddf2ff';
+    for (let i = 0; i < particulasPolvoMarino.length; i++) {
+        const p = particulasPolvoMarino[i];
+        const dx = p.x - ax;
+        const dy = p.y - ay;
+        const dot = dx * ux + dy * uy;
+        if (dot <= 0 || dot > L) continue;
+        const perp = Math.abs(dx * vx + dy * vy);
+        const coneHalfAtDot = dot * tanTheta;
+        if (perp > coneHalfAtDot) continue;
+        const edgeFade = 1 - clamp((perp / (coneHalfAtDot || 1)) - 0.55, 0, 0.45) / 0.45;
+        const distFade = 1 - (dot / L);
+        targetCtx.globalAlpha = (p.opacidad || p.alpha || 0.3) * 0.9 * edgeFade * distFade;
+        targetCtx.fillRect(p.x - p.r, p.y - p.r, p.r * 2, p.r * 2);
+    }
+    targetCtx.restore();
+}
+
+function dibujarRecorteCono(targetCtx, ax, ay, ang, L, half, flicker, powerDrawAlpha, mode) {
+    targetCtx.save();
+    targetCtx.translate(ax, ay);
+    targetCtx.rotate(ang);
+    targetCtx.globalCompositeOperation = mode;
+    targetCtx.globalAlpha = powerDrawAlpha;
+    if (_coneClearSprite) targetCtx.drawImage(_coneClearSprite, 0, -half, L, half * 2);
+    const cutR = 54 * flicker;
+    if (_radialCutSprite) targetCtx.drawImage(_radialCutSprite, -cutR, -cutR, cutR * 2, cutR * 2);
+    targetCtx.restore();
+}
+
+function dibujarHazVolumetrico(targetCtx, ax, ay, ang, ux, uy, vx, vy, L, theta, half, flicker, time, powerDrawAlpha, particulasPolvoMarino, tanTheta) {
+    targetCtx.save();
+    targetCtx.translate(ax, ay);
+    targetCtx.rotate(ang);
+    targetCtx.globalCompositeOperation = 'lighter';
+    targetCtx.globalAlpha = powerDrawAlpha;
+
+    if (_coneGlowSprite) targetCtx.drawImage(_coneGlowSprite, 0, -half, L, half * 2);
+    if (_coneCoreSprite) targetCtx.drawImage(_coneCoreSprite, 0, -half * 0.62, L * 0.88, half * 1.24);
+
+    // Rayos horizontales oscilantes dentro del cono, difuminados en bordes y punta
+    if (_coneRaySprite) {
+        const raySpread = theta * 1.66;
+        const halfSpread = raySpread * 0.5;
+        const rayLen = L * 0.94;
+        let prevRayAng = 0;
+        for (let i = 0; i < 5; i++) {
+            const rayAng = (Math.sin(time * 0.5 + i * 2) * 0.5 + 0.5) * raySpread - halfSpread;
+            targetCtx.rotate(rayAng - prevRayAng);
+            prevRayAng = rayAng;
+            targetCtx.drawImage(_coneRaySprite, 0, -5, rayLen, 10);
+        }
+    }
+
+    const flareRadius = 26 * flicker;
+    if (_radialFlareSprite) targetCtx.drawImage(_radialFlareSprite, -flareRadius, -flareRadius, flareRadius * 2, flareRadius * 2);
+    targetCtx.restore();
+
+    dibujarMotasEnCono(targetCtx, particulasPolvoMarino, ax, ay, ux, uy, vx, vy, L, tanTheta);
+}
+
 export function dibujarMascaraLuz(ctxData) {
     const {
         estadoJuego,
         fx,
         jugador,
+        animales,
+        escombros,
         W,
         H,
         spriteAlto,
@@ -238,12 +474,12 @@ export function dibujarMascaraLuz(ctxData) {
     const cyclePhase = (estadoJuego.tiempoTranscurrido % CYCLE_DURATION) / CYCLE_DURATION * Math.PI * 2;
     const cycleFactor = (Math.sin(cyclePhase - Math.PI / 2) + 1) / 2;
 
-    const MAX_DARKNESS = 0.65;
+    const MAX_DARKNESS = 0.72;
     const oscuridadObjetivo = estadoJuego.darknessOverride !== undefined
         ? estadoJuego.darknessOverride
         : cycleFactor;
 
-    const alpha = lerp(0, MAX_DARKNESS, clamp(oscuridadObjetivo, 0, 1));
+    const alpha = lerp(0.14, MAX_DARKNESS, clamp(oscuridadObjetivo, 0, 1));
     estadoJuego.dayNightFactor = cycleFactor;
 
     if (alpha <= 0.001) return;
@@ -254,15 +490,17 @@ export function dibujarMascaraLuz(ctxData) {
     if (fxScale !== 1) fx.scale(fxScale, fxScale);
 
     fx.globalCompositeOperation = 'source-over';
-    fx.fillStyle = '#000000';
+    fx.fillStyle = '#000814';
     fx.globalAlpha = alpha;
     fx.fillRect(0, 0, W, H);
     fx.globalAlpha = 1;
 
     if (estadoJuego.luzVisible && jugador && estadoJuego.enEjecucion) {
         const isLevel5 = estadoJuego.nivel === 5;
-        const px = jugador.x - Math.round(estadoJuego.cameraX);
-        const py = jugador.y - Math.round(estadoJuego.cameraY);
+        const camX = (estadoJuego.levelFlags && estadoJuego.levelFlags.scrollBackground !== false) ? Math.round(estadoJuego.cameraX || 0) : 0;
+        const camY = (estadoJuego.levelFlags && estadoJuego.levelFlags.scrollBackground !== false) ? Math.round(estadoJuego.cameraY || 0) : 0;
+        const px = jugador.x - camX;
+        const py = jugador.y - camY;
 
         const anguloBase = isLevel5 ? -Math.PI / 2 : (jugador.direccion === -1 ? Math.PI : 0);
         const ang = anguloBase + (isLevel5 ? jugador.inclinacion : jugador.inclinacion * jugador.direccion);
@@ -280,65 +518,72 @@ export function dibujarMascaraLuz(ctxData) {
             powerDrawAlpha = 0.75 + Math.sin(time * 70) * 0.25;
         }
 
-        const L = (isLevel5 ? Math.min(H * 0.65, 560) : Math.min(W * 0.65, 560)) * flicker;
-        const theta = (Math.PI / 9) * (1.0 + Math.sin(time * 2) * 0.05);
-        const half = Math.tan(theta) * L;
+        const L = (isLevel5 ? Math.min(H * 0.68, 590) : Math.min(W * 0.68, 590)) * flicker;
+        const theta = (Math.PI / 9) * (1.0 + Math.sin(time * 2) * 0.04);
+        const tanTheta = Math.tan(theta);
+        const half = tanTheta * L;
         const endx = ax + ux * L, endy = ay + uy * L;
-        const pTopX = endx + vx * half, pTopY = endy + vy * half;
-        const pBotX = endx - vx * half, pBotY = endy - vy * half;
 
-        // 1. Recorte de oscuridad y halo volumétrico usando sprites cacheados rotados
-        fx.save();
-        fx.translate(ax, ay);
-        fx.rotate(ang);
-        fx.globalAlpha = powerDrawAlpha;
-
-        fx.globalCompositeOperation = 'destination-out';
-        if (_coneClearSprite) fx.drawImage(_coneClearSprite, 0, -half, L, half * 2);
-        const cutR = 54 * flicker;
-        if (_radialCutSprite) fx.drawImage(_radialCutSprite, -cutR, -cutR, cutR * 2, cutR * 2);
-
-        fx.globalCompositeOperation = 'lighter';
-        if (_coneGlowSprite) fx.drawImage(_coneGlowSprite, 0, -half, L, half * 2);
-        const flareRadius = 25 * flicker;
-        if (_radialFlareSprite) fx.drawImage(_radialFlareSprite, -flareRadius, -flareRadius, flareRadius * 2, flareRadius * 2);
-
-        fx.strokeStyle = 'rgba(200, 220, 255, 0.055)';
-        fx.beginPath();
-        for (let i = 0; i < 5; i++) {
-            const rayAngleOffset = (Math.sin(time * 0.5 + i * 2) * 0.5 + 0.5) * (theta * 2) - theta;
-            const rayL = L * 0.92;
-            fx.moveTo(0, 0);
-            fx.lineTo(Math.cos(rayAngleOffset) * rayL, Math.sin(rayAngleOffset) * rayL);
-        }
-        fx.lineWidth = 2;
-        fx.stroke();
-        fx.restore();
-
-        // 2. Polvo marino iluminado dentro del cono sin crear strings RGBA por partícula
-        if (Array.isArray(particulasPolvoMarino) && particulasPolvoMarino.length > 0) {
-            fx.save();
-            fx.globalCompositeOperation = 'lighter';
-            fx.beginPath();
-            fx.moveTo(ax, ay);
-            fx.lineTo(pTopX, pTopY);
-            fx.lineTo(pBotX, pBotY);
-            fx.closePath();
-            fx.clip();
-
-            fx.fillStyle = '#cfe9ff';
-            const minConeX = Math.min(ax, pTopX, pBotX) - 6;
-            const maxConeX = Math.max(ax, pTopX, pBotX) + 6;
-            const minConeY = Math.min(ay, pTopY, pBotY) - 6;
-            const maxConeY = Math.max(ay, pTopY, pBotY) + 6;
-
-            for (let i = 0; i < particulasPolvoMarino.length; i++) {
-                const p = particulasPolvoMarino[i];
-                if (p.x < minConeX || p.x > maxConeX || p.y < minConeY || p.y > maxConeY) continue;
-                fx.globalAlpha = (p.opacidad || p.alpha || 0.3) * 0.75;
-                fx.fillRect(p.x - p.r, p.y - p.r, p.r * 2, p.r * 2);
+        _shadowCount = 0;
+        if (Array.isArray(animales)) {
+            for (let i = 0; i < animales.length; i++) {
+                const a = animales[i];
+                if (!a || a.capturado) continue;
+                const offsetFlotante = Math.sin(time * 1.25 + (a.semillaFase || 0)) * 5.0;
+                const er = a.r || Math.min(a.w || 40, a.h || 40) * 0.45;
+                registrarOclusorSombra(a.x - camX, a.y + offsetFlotante - camY, er, ax, ay, ux, uy, vx, vy, L, tanTheta);
             }
+        }
+        if (Array.isArray(escombros)) {
+            for (let i = 0; i < escombros.length; i++) {
+                const e = escombros[i];
+                if (!e) continue;
+                const er = e.r || (e.tamano ? e.tamano * 0.5 : 24);
+                registrarOclusorSombra(e.x - camX, e.y - camY, er, ax, ay, ux, uy, vx, vy, L, tanTheta);
+            }
+        }
+        if (estadoJuego.jefe && estadoJuego.jefe.hp > 0) {
+            const j = estadoJuego.jefe;
+            registrarOclusorSombra(j.x - camX, j.y - camY, j.r || (j.h ? j.h * 0.45 : 90), ax, ay, ux, uy, vx, vy, L, tanTheta);
+        }
+
+        const bufW = Math.max(1, Math.round(W * fxScale));
+        const bufH = Math.max(1, Math.round(H * fxScale));
+        const usaBuffers = _shadowCount > 0 && asegurarBuffersLuz(bufW, bufH);
+
+        if (usaBuffers) {
+            // 1A. Cono de claridad suave con sombras que dejan intacta solo la oscuridad ambiente natural
+            _lightMaskCtx.setTransform(1, 0, 0, 1, 0, 0);
+            _lightMaskCtx.clearRect(0, 0, bufW, bufH);
+            _lightMaskCtx.scale(fxScale, fxScale);
+            dibujarRecorteCono(_lightMaskCtx, ax, ay, ang, L, half, flicker, powerDrawAlpha, 'source-over');
+
+            _lightMaskCtx.globalCompositeOperation = 'destination-out';
+            pintarSombrasConDesvanecido(_lightMaskCtx, ax, ay, endx, endy);
+
+            fx.save();
+            fx.setTransform(1, 0, 0, 1, 0, 0);
+            fx.globalCompositeOperation = 'destination-out';
+            fx.drawImage(_lightMaskCanvas, 0, 0);
             fx.restore();
+
+            // 1B. Haz volumétrico, rayos animados y polvo marino difuminados suavemente detrás de cada oclusor
+            _beamMaskCtx.setTransform(1, 0, 0, 1, 0, 0);
+            _beamMaskCtx.clearRect(0, 0, bufW, bufH);
+            _beamMaskCtx.scale(fxScale, fxScale);
+            dibujarHazVolumetrico(_beamMaskCtx, ax, ay, ang, ux, uy, vx, vy, L, theta, half, flicker, time, powerDrawAlpha, particulasPolvoMarino, tanTheta);
+
+            _beamMaskCtx.globalCompositeOperation = 'destination-out';
+            pintarSombrasConDesvanecido(_beamMaskCtx, ax, ay, endx, endy);
+
+            fx.save();
+            fx.setTransform(1, 0, 0, 1, 0, 0);
+            fx.globalCompositeOperation = 'lighter';
+            fx.drawImage(_beamMaskCanvas, 0, 0);
+            fx.restore();
+        } else {
+            dibujarRecorteCono(fx, ax, ay, ang, L, half, flicker, powerDrawAlpha, 'destination-out');
+            dibujarHazVolumetrico(fx, ax, ay, ang, ux, uy, vx, vy, L, theta, half, flicker, time, powerDrawAlpha, particulasPolvoMarino, tanTheta);
         }
     }
 

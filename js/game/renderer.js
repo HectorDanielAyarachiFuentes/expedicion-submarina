@@ -226,6 +226,21 @@ function dibujarSpriteAnimado(ctx, img, spriteData, a, barW, barH, barY, barColo
     }
 }
 
+function calcularIluminacionFoco(ex, ey, er, ax, ay, ux, uy, beamL, cosCone) {
+    const dx = ex - ax;
+    const dy = ey - ay;
+    const dot = dx * ux + dy * uy;
+    if (dot <= 0 || dot > beamL + er) return 0;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 1) return 1;
+    const cosAng = dot / dist;
+    const angularAllowance = cosCone - Math.min(0.14, er / Math.max(80, dist));
+    if (cosAng < angularAllowance) return 0;
+    const angFactor = clamp((cosAng - angularAllowance) / 0.10, 0, 1);
+    const distFactor = clamp(1 - (dot / (beamL + er)), 0, 1);
+    return angFactor * distFactor;
+}
+
 const TINTES_CRIATURA = {
     aggressive: 'rgba(0, 100, 255, 0.4)',
     rojo: 'rgba(255, 50, 50, 0.5)',
@@ -234,11 +249,25 @@ const TINTES_CRIATURA = {
 };
 
 /**
- * Renderiza todas las criaturas marinas con frustum culling (sin ctx.filter en caliente).
+ * Renderiza todas las criaturas marinas con frustum culling e iluminación del foco (Zero-GC).
  */
 export function dibujarAnimales(ctx, ctxData) {
-    const { animales, estadoJuego, W, H } = ctxData;
+    const { animales, estadoJuego, jugador, W, H, spriteAlto = 264, robotEscala = 0.70 } = ctxData;
     if (!ctx || !Array.isArray(animales) || !estadoJuego) return;
+
+    const focoActivo = Boolean(estadoJuego.luzVisible && estadoJuego.enEjecucion && jugador);
+    let ax = 0, ay = 0, ux = 1, uy = 0, beamL = 0, cosCone = 0.94;
+    if (focoActivo) {
+        const isLevel5 = estadoJuego.nivel === 5;
+        const anguloBase = isLevel5 ? -Math.PI / 2 : (jugador.direccion === -1 ? Math.PI : 0);
+        const ang = anguloBase + (isLevel5 ? jugador.inclinacion : jugador.inclinacion * jugador.direccion);
+        ux = Math.cos(ang);
+        uy = Math.sin(ang);
+        ax = jugador.x + ux * (spriteAlto * robotEscala * 0.5 - 11);
+        ay = jugador.y + uy * (spriteAlto * robotEscala * 0.5 - 11);
+        beamL = isLevel5 ? Math.min(H * 0.68, 590) : Math.min(W * 0.68, 590);
+        cosCone = 0.935;
+    }
 
     const margin = 300;
     for (let i = 0; i < animales.length; i++) {
@@ -253,28 +282,31 @@ export function dibujarAnimales(ctx, ctxData) {
         }
 
         const offsetFlotante = Math.sin(estadoJuego.tiempoTranscurrido * 1.25 + a.semillaFase) * 5.0;
+        const cy = a.y + offsetFlotante;
+        const hitLuz = focoActivo ? calcularIluminacionFoco(a.x, cy, a.r || 30, ax, ay, ux, uy, beamL, cosCone) : 0;
+        const lightFlash = hitLuz * 0.28;
         ctx.save();
 
         if (a.tipo === 'baby_whale') {
-            ctx.translate(a.x, a.y + offsetFlotante);
+            ctx.translate(a.x, cy);
             if (babyWhaleListo && BABYWHALE_SPRITE_DATA) {
                 const tint = (a.hp < a.maxHp && (a.hp / a.maxHp) < 0.5) ? 'rgba(255, 70, 50, 0.38)' : null;
-                dibujarSpriteAnimado(ctx, babyWhaleImg, BABYWHALE_SPRITE_DATA, a, 60, 5, -a.h / 2.5 - 15, '#ff5c5c', tint, 0);
+                dibujarSpriteAnimado(ctx, babyWhaleImg, BABYWHALE_SPRITE_DATA, a, 60, 5, -a.h / 2.5 - 15, '#ff5c5c', tint, lightFlash);
             }
         } else if (a.tipo === 'orca') {
-            ctx.translate(a.x, a.y + offsetFlotante);
+            ctx.translate(a.x, cy);
             if (orcaListo && ORCA_SPRITE_DATA) {
                 const tint = (a.isHunting || a.hp < a.maxHp) ? 'rgba(255, 75, 50, 0.3)' : null;
-                dibujarSpriteAnimado(ctx, orcaImg, ORCA_SPRITE_DATA, a, 80, 6, -a.h / 2 - 15, '#ff5c5c', tint, 0);
+                dibujarSpriteAnimado(ctx, orcaImg, ORCA_SPRITE_DATA, a, 80, 6, -a.h / 2 - 15, '#ff5c5c', tint, lightFlash);
             }
         } else if (a.tipo === 'whale') {
             const windup = a.tailWindupTimer > 0;
             const tremorX = windup ? (Math.random() - 0.5) * 6 : 0;
             const tremorY = windup ? (Math.random() - 0.5) * 6 : 0;
-            ctx.translate(a.x + tremorX, a.y + offsetFlotante + tremorY);
+            ctx.translate(a.x + tremorX, cy + tremorY);
             if (whaleListo && WHALE_SPRITE_DATA) {
                 const tint = a.isEnraged ? 'rgba(255, 45, 35, 0.45)' : null;
-                const flash = windup ? 0.38 : 0;
+                const flash = Math.max(windup ? 0.38 : 0, lightFlash);
                 const barColor = a.isEnraged ? '#ff2222' : '#ff5c5c';
                 dibujarSpriteAnimado(ctx, whaleImg, WHALE_SPRITE_DATA, a, 100, 8, -a.h / 2 - 20, barColor, tint, flash);
             }
@@ -282,28 +314,28 @@ export function dibujarAnimales(ctx, ctxData) {
             const telegrafia = a.sharkState === 'telegrafia';
             const tremorX = telegrafia ? (Math.random() - 0.5) * 5 : 0;
             const tremorY = telegrafia ? (Math.random() - 0.5) * 5 : 0;
-            ctx.translate(a.x + tremorX, a.y + offsetFlotante + tremorY);
+            ctx.translate(a.x + tremorX, cy + tremorY);
             if (sharkListo && SHARK_SPRITE_DATA) {
                 const tint = telegrafia ? 'rgba(255, 160, 40, 0.35)' : null;
-                const flash = telegrafia ? 0.42 : (a.sharkState === 'embestida' ? 0.22 : 0);
+                const flash = Math.max(telegrafia ? 0.42 : (a.sharkState === 'embestida' ? 0.22 : 0), lightFlash);
                 dibujarSpriteAnimado(ctx, sharkImg, SHARK_SPRITE_DATA, a, 70, 5, -a.h / 2 - 15, '#ff5c5c', tint, flash);
             }
         } else if (a.tipo === 'mierdei') {
-            ctx.translate(a.x, a.y + offsetFlotante);
+            ctx.translate(a.x, cy);
             if (mierdeiListo && MIERDEI_SPRITE_DATA) {
-                dibujarSpriteAnimado(ctx, mierdeiImg, MIERDEI_SPRITE_DATA, a, 0, 0, 0, null, null);
+                dibujarSpriteAnimado(ctx, mierdeiImg, MIERDEI_SPRITE_DATA, a, 0, 0, 0, null, null, lightFlash);
             }
         } else {
             const tint = TINTES_CRIATURA[a.tipo] || null;
             if (a.tipo === 'disparador' && a.hp < a.maxHp) {
                 const hpRatio = a.hp / a.maxHp;
                 const barColor = hpRatio > 0.5 ? '#5cff5c' : (hpRatio > 0.2 ? '#ffc95c' : '#ff5c5c');
-                dibujarBarraSalud(ctx, a.x - 30, a.y + offsetFlotante - a.h / 2 - 15, 60, 5, hpRatio, barColor);
+                dibujarBarraSalud(ctx, a.x - 30, cy - a.h / 2 - 15, 60, 5, hpRatio, barColor);
             }
             if (criaturasListas && cFilas > 0) {
                 const sx = (a.frame % 2) * cFrameAncho;
                 const sy = (a.fila % cFilas) * cFrameAlto;
-                ctx.translate(a.x, a.y + offsetFlotante);
+                ctx.translate(a.x, cy);
                 const facing = a.dirVisual !== undefined ? a.dirVisual : (a.vx > 0 ? 1 : -1);
                 if (facing > 0) ctx.scale(-1, 1);
                 if (a.pitchVisual) ctx.rotate(a.pitchVisual);
@@ -318,10 +350,17 @@ export function dibujarAnimales(ctx, ctxData) {
                 } else {
                     ctx.drawImage(criaturasImg, sx, sy, cFrameAncho, cFrameAlto, dx, dy, a.w, a.h);
                 }
+                if (lightFlash > 0.02) {
+                    ctx.save();
+                    ctx.globalCompositeOperation = 'lighter';
+                    ctx.globalAlpha = lightFlash;
+                    ctx.drawImage(criaturasImg, sx, sy, cFrameAncho, cFrameAlto, dx, dy, a.w, a.h);
+                    ctx.restore();
+                }
             } else {
                 ctx.fillStyle = a.tipo === 'aggressive' ? '#ff5e5e' : '#ffd95e';
                 ctx.beginPath();
-                ctx.arc(a.x, a.y + offsetFlotante, a.r, 0, Math.PI * 2);
+                ctx.arc(a.x, cy, a.r, 0, Math.PI * 2);
                 ctx.fill();
             }
         }

@@ -35,5 +35,8 @@
 /* 9. Pantalla de carga inicial (loader) */
 @import url('css/loader.css?v=3');
 
-/* 10. Media queries de responsividad (debe ir al final) */
+/* 10. Botonera y joystick táctil para móvil y tablet */
+@import url('css/mobile-controls.css?v=3');
+
+/* 11. Media queries de responsividad (debe ir al final) */
 @import url('css/responsive.css?v=3');

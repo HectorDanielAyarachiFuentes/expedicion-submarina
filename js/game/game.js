@@ -54,6 +54,10 @@ import {
 import { generarAnimal as spawnerGenerarAnimal, setSpawnerContextGetter } from './spawner.js';
 import {
     teclas,
+    touchInputState,
+    resetControlesTactiles,
+    alternarControlesTactiles,
+    aplicarEstadoControlesTactiles,
     gamepadConectado,
     prevGamepadButtons,
     actualizarGamepad,
@@ -317,6 +321,7 @@ const statDepth = document.getElementById('statDepth');
 const statDistance = document.getElementById('statDistance');
 const statSpecimens = document.getElementById('statSpecimens');
 const muteBtn = document.getElementById('muteBtn');
+const touchBtn = document.getElementById('touchBtn');
 const helpBtn = document.getElementById('helpBtn');
 const pauseBtn = document.getElementById('pauseBtn');
 const infoBtn = document.getElementById('infoBtn');
@@ -619,11 +624,16 @@ function actualizarMovimientoYCamara(dt) {
     if (teclas['ArrowDown']) vy += 1;
     if (teclas['ArrowLeft']) vx -= 1;
     if (teclas['ArrowRight']) vx += 1;
+    if (touchInputState.active) {
+        vx += touchInputState.x;
+        vy += touchInputState.y;
+    }
     const len = Math.hypot(vx, vy);
 
     if (len > 0) {
-        vx = (vx / len) * JUGADOR_VELOCIDAD;
-        vy = (vy / len) * JUGADOR_VELOCIDAD;
+        const scaleMove = len > 1 ? 1 / len : 1;
+        vx = vx * scaleMove * JUGADOR_VELOCIDAD;
+        vy = vy * scaleMove * JUGADOR_VELOCIDAD;
         const baseAngle = isLevel5 ? -Math.PI / 2 : (jugador.direccion === -1 ? Math.PI : 0);
         const finalAngle = baseAngle + (isLevel5 ? jugador.inclinacion : jugador.inclinacion * jugador.direccion);
         const localX = -40, localY = 32;
@@ -692,8 +702,8 @@ function actualizarMovimientoYCamara(dt) {
 
     let inclinacionObjetivo = vy < 0 ? -INCLINACION_MAX : (vy > 0 ? INCLINACION_MAX : 0);
     if (isLevel5) {
-        if (teclas['ArrowLeft']) inclinacionObjetivo -= INCLINACION_MAX * 1.5;
-        else if (teclas['ArrowRight']) inclinacionObjetivo += INCLINACION_MAX * 1.5;
+        if (teclas['ArrowLeft'] || (touchInputState.active && touchInputState.x < -0.2)) inclinacionObjetivo -= INCLINACION_MAX * 1.5;
+        else if (teclas['ArrowRight'] || (touchInputState.active && touchInputState.x > 0.2)) inclinacionObjetivo += INCLINACION_MAX * 1.5;
     }
     jugador.inclinacion += (inclinacionObjetivo - jugador.inclinacion) * Math.min(1, 8 * dt);
 
@@ -949,7 +959,10 @@ function actualizarPolvoMarino(dt) { _actualizarPolvoMarino(particulasPolvoMarin
 function dibujarCasquillos() { _dibujarCasquillos(ctx, particulasCasquillos); }
 
 function dibujarMascaraLuz() {
-    _dibujarMascaraLuz({ estadoJuego, fx, jugador, W, H, spriteAlto, robotEscala, particulasPolvoMarino, fxScale: 0.5 });
+    _dibujarMascaraLuz({
+        estadoJuego, fx, jugador, animales, escombros,
+        W, H, spriteAlto, robotEscala, particulasPolvoMarino, fxScale: 0.5
+    });
 }
 
 export function actualizarHTMLHUD() {
@@ -1002,7 +1015,7 @@ function renderizar(dt = 1 / 60) {
         ctx.translate(-Math.round(estadoJuego.cameraX), -Math.round(estadoJuego.cameraY));
 
         Levels.drawLevel();
-        dibujarAnimales(ctx, { animales, estadoJuego, W, H });
+        dibujarAnimales(ctx, { animales, estadoJuego, jugador, W, H, spriteAlto, robotEscala });
 
         if (!estadoJuego.enEjecucion) _dibujarAnimacionMenu(ctx, menuFlyBy, estadoJuego);
 
@@ -1244,7 +1257,16 @@ function autoSize() {
 }
 
 let ultimo = 0;
+let _prevBodyPlaying = false;
 export function gameLoop(t) {
+    const isPlayingNow = !!(estadoJuego && estadoJuego.enEjecucion);
+    if (isPlayingNow !== _prevBodyPlaying) {
+        _prevBodyPlaying = isPlayingNow;
+        if (typeof document !== 'undefined' && document.body && document.body.classList) {
+            document.body.classList.toggle('playing-active', isPlayingNow);
+        }
+        if (!isPlayingNow) resetControlesTactiles();
+    }
     const rafDeltaMs = ultimo > 0 ? (t - ultimo) : 16.67;
     const perfStart = perfTelemetry.enabled && typeof performance !== 'undefined' ? performance.now() : 0;
     const dt = Math.min(0.033, (t - ultimo) / 1000 || 0);
@@ -1333,13 +1355,13 @@ export function init() {
         W, H, estadoJuego, jugador, Levels,
         iniciarJuego, abrirMenuPrincipal, lanzarTorpedo, disparar,
         autoSize, actualizarIconos: () => _actualizarIconos(muteBtn, S),
-        alternarPantallaCompleta, alternarMonitorRendimiento, mostrarVistaMenuPrincipal,
+        alternarPantallaCompleta, alternarControlesTactiles, alternarMonitorRendimiento, mostrarVistaMenuPrincipal,
         poblarSelectorDeNiveles, actualizarSeleccionNivelVisual,
         modoSuperposicion,
         elementosUI: {
             controllerDisconnectOverlay, controllerConnectPrompt, gameplayHints,
             helpBtn, startBtn, restartBtn, levelSelectBtn, backToMainBtn,
-            pauseBtn, muteBtn, infoBtn, infoOverlay, cheatBtn, githubBtn,
+            pauseBtn, muteBtn, touchBtn, infoBtn, infoOverlay, cheatBtn, githubBtn,
             fsBtn, shareBtn, logoHUD, resumeWithKeyboardButton,
             useGamepadButton, stayOnKeyboardButton, closeInfo, overlay,
             mainMenuContent, levelSelectContent, levelSelectorContainer
@@ -1348,6 +1370,7 @@ export function init() {
     }));
 
     inicializarEventosInput();
+    aplicarEstadoControlesTactiles();
     autoSize();
     S.init();
     inicializarCanvasOffscreen();

@@ -11,9 +11,71 @@ export let teclas = {};
 export let gamepadConectado = false;
 export let prevGamepadButtons = [];
 
+// Estado Zero-GC del joystick analógico virtual (móvil / tablet)
+export const touchInputState = { active: false, pointerId: -1, x: 0, y: 0 };
+
+const CLAVE_TOUCH_UI = 'expedicion_touch_ui_v1';
+let _touchUiEnabled = false;
+try {
+    const savedTouch = typeof localStorage !== 'undefined' ? localStorage.getItem(CLAVE_TOUCH_UI) : null;
+    if (savedTouch === '1' || savedTouch === '0') {
+        _touchUiEnabled = savedTouch === '1';
+    } else if (typeof window !== 'undefined') {
+        _touchUiEnabled = ('ontouchstart' in window) ||
+            (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0) ||
+            (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches);
+    }
+} catch (e) { }
+
 let arrastreId = -1;
 let arrastreActivo = false;
 let arrastreY = 0;
+
+const TOUCH_BTN_IDS = ['mbtn-fire', 'mbtn-torpedo', 'mbtn-weapon', 'mbtn-boost', 'mbtn-shield', 'mbtn-sonar', 'mbtn-flip'];
+
+export function aplicarEstadoControlesTactiles() {
+    if (typeof document === 'undefined') return;
+    if (document.body && document.body.classList) {
+        document.body.classList.toggle('touch-ui-on', _touchUiEnabled);
+    }
+    const { elementosUI } = getContext();
+    const touchBtn = elementosUI && elementosUI.touchBtn ? elementosUI.touchBtn : document.getElementById('touchBtn');
+    if (touchBtn && touchBtn.classList) {
+        touchBtn.classList.toggle('touch-active', _touchUiEnabled);
+    }
+    if (!_touchUiEnabled) resetControlesTactiles();
+}
+
+export function alternarControlesTactiles() {
+    _touchUiEnabled = !_touchUiEnabled;
+    try {
+        if (typeof localStorage !== 'undefined') localStorage.setItem(CLAVE_TOUCH_UI, _touchUiEnabled ? '1' : '0');
+    } catch (e) { }
+    aplicarEstadoControlesTactiles();
+    return _touchUiEnabled;
+}
+
+export function resetControlesTactiles() {
+    touchInputState.active = false;
+    touchInputState.pointerId = -1;
+    touchInputState.x = 0;
+    touchInputState.y = 0;
+    arrastreActivo = false;
+    arrastreId = -1;
+    teclas[' '] = false;
+    teclas['b'] = false;
+    teclas['v'] = false;
+
+    if (typeof document === 'undefined') return;
+    const base = document.getElementById('mobile-joystick-base');
+    const knob = document.getElementById('mobile-joystick-knob');
+    if (base && base.classList) base.classList.remove('active');
+    if (knob && knob.style) knob.style.transform = 'translate3d(0px, 0px, 0)';
+    for (let i = 0; i < TOUCH_BTN_IDS.length; i++) {
+        const el = document.getElementById(TOUCH_BTN_IDS[i]);
+        if (el && el.classList) el.classList.remove('pressed');
+    }
+}
 
 let getContext = () => ({
     W: window.innerWidth,
@@ -54,11 +116,16 @@ export function getArrastreState() {
 export function estaSobreUI(x, y) {
     const { elementosUI } = getContext();
     const {
-        muteBtn, helpBtn, infoBtn, fsBtn, shareBtn, githubBtn,
+        muteBtn, helpBtn, infoBtn, fsBtn, shareBtn, githubBtn, touchBtn,
         overlay, infoOverlay, levelSelectBtn, backToMainBtn
     } = elementosUI || {};
 
-    const elementos = [muteBtn, helpBtn, infoBtn, fsBtn, shareBtn, githubBtn, overlay, infoOverlay, levelSelectBtn, backToMainBtn];
+    const joyBase = typeof document !== 'undefined' ? document.getElementById('mobile-joystick-base') : null;
+    const actionZone = typeof document !== 'undefined' ? document.getElementById('mobile-actions-zone') : null;
+    const elementos = [
+        muteBtn, helpBtn, infoBtn, fsBtn, shareBtn, githubBtn, touchBtn,
+        overlay, infoOverlay, levelSelectBtn, backToMainBtn, joyBase, actionZone
+    ];
     for (const el of elementos) {
         if (!el) continue;
         const style = getComputedStyle(el);
@@ -247,10 +314,137 @@ export function inicializarEventosInput() {
         }
     });
 
-    window.addEventListener('blur', () => { teclas = {}; });
+    window.addEventListener('blur', () => {
+        teclas = {};
+        resetControlesTactiles();
+    });
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) {
+                teclas = {};
+                resetControlesTactiles();
+            }
+        });
+    }
+
+    // Joystick analógico virtual + botonera multitáctil móvil/tablet
+    const joyBase = typeof document !== 'undefined' ? document.getElementById('mobile-joystick-base') : null;
+    const joyKnob = typeof document !== 'undefined' ? document.getElementById('mobile-joystick-knob') : null;
+    if (joyBase && typeof joyBase.addEventListener === 'function') {
+        const updateJoystick = (clientX, clientY) => {
+            const rect = joyBase.getBoundingClientRect();
+            const cx = rect.left + rect.width * 0.5;
+            const cy = rect.top + rect.height * 0.5;
+            const maxDist = Math.max(24, rect.width * 0.36);
+            const dx = clientX - cx;
+            const dy = clientY - cy;
+            const dist = Math.hypot(dx, dy);
+            const clampedDist = dist > maxDist ? maxDist : dist;
+            const angle = Math.atan2(dy, dx);
+            const kx = Math.cos(angle) * clampedDist;
+            const ky = Math.sin(angle) * clampedDist;
+            if (joyKnob && joyKnob.style) {
+                joyKnob.style.transform = `translate3d(${kx.toFixed(1)}px, ${ky.toFixed(1)}px, 0)`;
+            }
+            const norm = dist > maxDist * 0.14 ? Math.min(1, dist / maxDist) : 0;
+            touchInputState.active = norm > 0;
+            touchInputState.x = norm > 0 ? Math.cos(angle) * norm : 0;
+            touchInputState.y = norm > 0 ? Math.sin(angle) * norm : 0;
+        };
+
+        const releaseJoystick = (pointerId) => {
+            if (touchInputState.pointerId !== pointerId) return;
+            touchInputState.active = false;
+            touchInputState.pointerId = -1;
+            touchInputState.x = 0;
+            touchInputState.y = 0;
+            if (joyBase.classList) joyBase.classList.remove('active');
+            if (joyKnob && joyKnob.style) joyKnob.style.transform = 'translate3d(0px, 0px, 0)';
+        };
+
+        joyBase.addEventListener('pointerdown', (e) => {
+            S.init();
+            e.preventDefault();
+            e.stopPropagation();
+            if (touchInputState.pointerId !== -1) return;
+            touchInputState.pointerId = e.pointerId;
+            if (joyBase.classList) joyBase.classList.add('active');
+            try { if (typeof joyBase.setPointerCapture === 'function') joyBase.setPointerCapture(e.pointerId); } catch (_) { }
+            updateJoystick(e.clientX, e.clientY);
+        }, { passive: false });
+
+        joyBase.addEventListener('pointermove', (e) => {
+            if (touchInputState.pointerId !== e.pointerId) return;
+            e.preventDefault();
+            updateJoystick(e.clientX, e.clientY);
+        }, { passive: false });
+
+        joyBase.addEventListener('pointerup', (e) => releaseJoystick(e.pointerId));
+        joyBase.addEventListener('pointercancel', (e) => releaseJoystick(e.pointerId));
+    }
+
+    const bindHoldBtn = (id, keyName, onPress) => {
+        const el = typeof document !== 'undefined' ? document.getElementById(id) : null;
+        if (!el || typeof el.addEventListener !== 'function') return;
+        let heldPtr = -1;
+        el.addEventListener('pointerdown', (e) => {
+            S.init();
+            e.preventDefault();
+            e.stopPropagation();
+            heldPtr = e.pointerId;
+            if (el.classList) el.classList.add('pressed');
+            try { if (typeof el.setPointerCapture === 'function') el.setPointerCapture(e.pointerId); } catch (_) { }
+            if (keyName) teclas[keyName] = true;
+            if (typeof onPress === 'function') onPress(getContext());
+        }, { passive: false });
+        const release = (e) => {
+            if (heldPtr !== e.pointerId) return;
+            heldPtr = -1;
+            if (el.classList) el.classList.remove('pressed');
+            if (keyName) teclas[keyName] = false;
+        };
+        el.addEventListener('pointerup', release);
+        el.addEventListener('pointercancel', release);
+    };
+
+    const bindTapBtn = (id, onTap) => {
+        const el = typeof document !== 'undefined' ? document.getElementById(id) : null;
+        if (!el || typeof el.addEventListener !== 'function') return;
+        el.addEventListener('pointerdown', (e) => {
+            S.init();
+            e.preventDefault();
+            e.stopPropagation();
+            if (el.classList) el.classList.add('pressed');
+            if (typeof onTap === 'function') onTap(getContext());
+        }, { passive: false });
+        const release = () => { if (el.classList) el.classList.remove('pressed'); };
+        el.addEventListener('pointerup', release);
+        el.addEventListener('pointercancel', release);
+    };
+
+    bindHoldBtn('mbtn-fire', ' ', (cur) => {
+        if (cur.estadoJuego && cur.estadoJuego.enEjecucion && cur.estadoJuego.armaActual === 'gatling' && cur.estadoJuego.bloqueoEntrada === 0) {
+            cur.disparar();
+        }
+    });
+    bindHoldBtn('mbtn-boost', 'b');
+    bindHoldBtn('mbtn-shield', 'v');
+    bindTapBtn('mbtn-torpedo', (cur) => {
+        if (cur.estadoJuego && cur.estadoJuego.enEjecucion && cur.estadoJuego.bloqueoEntrada === 0) cur.lanzarTorpedo();
+    });
+    bindTapBtn('mbtn-weapon', (cur) => {
+        if (cur.estadoJuego && cur.estadoJuego.enEjecucion) teclas['c'] = true;
+    });
+    bindTapBtn('mbtn-sonar', (cur) => {
+        if (cur.estadoJuego && cur.estadoJuego.enEjecucion) teclas['m'] = true;
+    });
+    bindTapBtn('mbtn-flip', (cur) => {
+        if (cur.jugador && cur.estadoJuego && cur.estadoJuego.enEjecucion) cur.jugador.direccion *= -1;
+    });
 
     window.addEventListener('pointerdown', (e) => {
         S.init();
+        if (_touchUiEnabled) return;
         if (estaSobreUI(e.clientX, e.clientY)) return;
         const current = getContext();
         if (current.estadoJuego && current.estadoJuego.nivel === 5) {

@@ -3,7 +3,7 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>La Expedición - Una Aventura Submarina Retro</title>
 
     <!-- ===== METADATA MEJORADA ===== -->
@@ -106,6 +106,11 @@
                         <svg viewBox="0 0 24 24" fill="currentColor">
                             <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"></path>
                             <path id="muteSlash" d="M1 1l22 22" stroke-width="2" stroke="currentColor" fill="none" style="display:none;"></path>
+                        </svg>
+                    </button>
+                    <button id="touchBtn" class="spritebtn" title="Mostrar / Ocultar Botonera Táctil">
+                        <svg viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M17 6H7c-3.31 0-6 2.69-6 6s2.69 6 6 6h10c3.31 0 6-2.69 6-6s-2.69-6-6-6zm-8 7H7v2H5v-2H3v-2h2V9h2v2h2v2zm6.5 1a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5zm3-2a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5z"></path>
                         </svg>
                     </button>
                     <button id="fsBtn" class="spritebtn" title="Pantalla Completa">
@@ -252,6 +257,7 @@
                 </div>
             </div>
 
+            <p class="close-hint">Móvil / Tablet: Joystick izquierdo para nadar, botonera derecha para armas/habilidades y botón superior de mando para activar/ocultar.</p>
             <p class="close-hint">Presiona <kbd class="key-icon text-key">ESC</kbd> o el botón de ayuda para cerrar.</p>
         </div>
 
@@ -316,6 +322,47 @@
 
         <div id="bossHealthContainer" style="display:none;">
             <div id="bossHealthBar"></div>
+        </div>
+
+        <!-- Botonera Virtual para Móvil y Tablet -->
+        <div id="mobile-controls" aria-hidden="true">
+            <div id="mobile-dpad-zone">
+                <div id="mobile-joystick-base" class="mobile-joystick-base">
+                    <span class="joy-dir joy-up"></span>
+                    <span class="joy-dir joy-down"></span>
+                    <span class="joy-dir joy-left"></span>
+                    <span class="joy-dir joy-right"></span>
+                    <div id="mobile-joystick-knob" class="mobile-joystick-knob"></div>
+                </div>
+            </div>
+            <div id="mobile-actions-zone">
+                <div class="mobile-util-row">
+                    <button id="mbtn-sonar" class="mbtn mbtn-pill" type="button">
+                        <span class="mbtn-label">SONAR</span>
+                    </button>
+                    <button id="mbtn-flip" class="mbtn mbtn-pill" type="button">
+                        <span class="mbtn-label">GIRO</span>
+                    </button>
+                </div>
+                <div class="mobile-combat-grid">
+                    <button id="mbtn-weapon" class="mbtn mbtn-sm mbtn-weapon" type="button">
+                        <span class="mbtn-label">ARMA</span>
+                        <span id="mbtn-weapon-badge" class="mbtn-badge">GARRA</span>
+                    </button>
+                    <button id="mbtn-torpedo" class="mbtn mbtn-sm mbtn-torpedo" type="button">
+                        <span class="mbtn-label">TORP</span>
+                    </button>
+                    <button id="mbtn-shield" class="mbtn mbtn-sm mbtn-shield" type="button">
+                        <span class="mbtn-label">ESCUDO</span>
+                    </button>
+                    <button id="mbtn-boost" class="mbtn mbtn-sm mbtn-boost" type="button">
+                        <span class="mbtn-label">TURBO</span>
+                    </button>
+                    <button id="mbtn-fire" class="mbtn mbtn-fire" type="button">
+                        <span class="mbtn-label">FUEGO</span>
+                    </button>
+                </div>
+            </div>
         </div>
     </div>
 

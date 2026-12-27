@@ -1,0 +1,220 @@
+/* ========= CONTROLES TÁCTILES VIRTUALES (MÓVIL Y TABLET) ========= */
+#mobile-controls {
+    position: fixed;
+    inset: 0;
+    z-index: 8;
+    pointer-events: none;
+    display: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: none;
+}
+
+body.playing-active.touch-ui-on #mobile-controls {
+    display: block;
+}
+
+/* Botón toggle en el HUD superior */
+.spritebtn.touch-active {
+    border-color: var(--accent-yellow);
+    box-shadow: inset 0 2px 4px rgba(255, 255, 255, .2),
+                0 0 12px rgba(255, 221, 119, .55);
+}
+
+.spritebtn.touch-active svg {
+    fill: var(--accent-yellow);
+}
+
+/* ===== Zona Izquierda: Joystick Virtual ===== */
+#mobile-dpad-zone {
+    position: fixed;
+    left: calc(env(safe-area-inset-left, 0px) + clamp(14px, 3vw, 28px));
+    bottom: calc(env(safe-area-inset-bottom, 0px) + clamp(14px, 3vh, 28px));
+    pointer-events: all;
+    touch-action: none;
+}
+
+.mobile-joystick-base {
+    position: relative;
+    width: clamp(114px, 23vw, 148px);
+    height: clamp(114px, 23vw, 148px);
+    border-radius: 50%;
+    background: radial-gradient(circle at center, rgba(12, 38, 66, .52), rgba(5, 16, 30, .72));
+    border: 2px solid rgba(var(--accent-blue-rgb), .52);
+    box-shadow: inset 0 0 18px rgba(var(--accent-blue-rgb), .2),
+                0 6px 18px rgba(0, 0, 0, .55);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    touch-action: none;
+}
+
+.mobile-joystick-base.active {
+    border-color: var(--accent-yellow);
+    box-shadow: inset 0 0 22px rgba(255, 221, 119, .24),
+                0 0 16px rgba(var(--accent-blue-rgb), .45);
+}
+
+.joy-dir {
+    position: absolute;
+    width: 0;
+    height: 0;
+    opacity: .55;
+    pointer-events: none;
+}
+
+.joy-up {
+    top: 9px;
+    left: 50%;
+    transform: translateX(-50%);
+    border-left: 6px solid transparent;
+    border-right: 6px solid transparent;
+    border-bottom: 8px solid var(--accent-blue-light);
+}
+
+.joy-down {
+    bottom: 9px;
+    left: 50%;
+    transform: translateX(-50%);
+    border-left: 6px solid transparent;
+    border-right: 6px solid transparent;
+    border-top: 8px solid var(--accent-blue-light);
+}
+
+.joy-left {
+    left: 9px;
+    top: 50%;
+    transform: translateY(-50%);
+    border-top: 6px solid transparent;
+    border-bottom: 6px solid transparent;
+    border-right: 8px solid var(--accent-blue-light);
+}
+
+.joy-right {
+    right: 9px;
+    top: 50%;
+    transform: translateY(-50%);
+    border-top: 6px solid transparent;
+    border-bottom: 6px solid transparent;
+    border-left: 8px solid var(--accent-blue-light);
+}
+
+.mobile-joystick-knob {
+    width: clamp(44px, 9vw, 58px);
+    height: clamp(44px, 9vw, 58px);
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #7ad8ff, #1f6ea8 70%, #0d3257);
+    border: 2px solid #d5f3ff;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, .65),
+                0 0 12px rgba(var(--accent-blue-rgb), .5);
+    will-change: transform;
+    pointer-events: none;
+}
+
+/* ===== Zona Derecha: Botonera Arcade ===== */
+#mobile-actions-zone {
+    position: fixed;
+    right: calc(env(safe-area-inset-right, 0px) + clamp(12px, 2.8vw, 26px));
+    bottom: calc(env(safe-area-inset-bottom, 0px) + clamp(12px, 2.6vh, 24px));
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+    pointer-events: none;
+    touch-action: none;
+}
+
+.mobile-util-row {
+    display: flex;
+    gap: 8px;
+    pointer-events: all;
+}
+
+.mobile-combat-grid {
+    display: grid;
+    grid-template-areas:
+        "weapon torpedo"
+        "shield boost"
+        ". fire";
+    grid-template-columns: auto auto;
+    gap: 8px 10px;
+    align-items: center;
+    justify-items: end;
+    pointer-events: all;
+}
+
+.mbtn {
+    position: relative;
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: 0;
+    border-radius: 50%;
+    font-family: var(--font-pixel);
+    color: var(--text-light);
+    background: radial-gradient(circle at 30% 25%, rgba(28, 70, 114, .84), rgba(7, 22, 42, .9));
+    border: 2px solid rgba(var(--accent-blue-rgb), .65);
+    box-shadow: inset 0 2px 5px rgba(255, 255, 255, .14),
+                0 4px 12px rgba(0, 0, 0, .55);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    cursor: pointer;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    transition: transform .08s ease, box-shadow .08s ease, border-color .1s ease;
+}
+
+.mbtn-label {
+    font-size: clamp(.44rem, 1.4vw, .55rem);
+    letter-spacing: .2px;
+    line-height: 1.1;
+    pointer-events: none;
+}
+
+.mbtn-badge {
+    font-size: clamp(.38rem, 1.15vw, .46rem);
+    color: var(--accent-yellow);
+    line-height: 1;
+    pointer-events: none;
+}
+
+.mbtn-pill {
+    width: auto;
+    min-width: 58px;
+    height: 30px;
+    padding: 0 10px;
+    border-radius: 999px;
+}
+
+.mbtn-sm {
+    width: clamp(46px, 10vw, 56px);
+    height: clamp(46px, 10vw, 56px);
+}
+
+.mbtn-fire {
+    grid-area: fire;
+    width: clamp(66px, 14.5vw, 82px);
+    height: clamp(66px, 14.5vw, 82px);
+    background: radial-gradient(circle at 30% 25%, rgba(235, 78, 78, .88), rgba(125, 18, 28, .92));
+    border-color: #ff9c9c;
+    box-shadow: inset 0 2px 6px rgba(255, 255, 255, .25),
+                0 0 16px rgba(255, 77, 77, .45);
+}
+
+.mbtn-weapon { grid-area: weapon; border-color: rgba(255, 221, 119, .75); }
+.mbtn-torpedo { grid-area: torpedo; border-color: rgba(255, 170, 68, .75); }
+.mbtn-shield { grid-area: shield; border-color: rgba(110, 225, 255, .75); }
+.mbtn-boost { grid-area: boost; border-color: rgba(56, 189, 248, .85); }
+
+.mbtn.pressed,
+.mbtn:active {
+    transform: scale(.91);
+    border-color: #fff;
+    box-shadow: 0 0 18px rgba(255, 255, 255, .65);
+}
